@@ -131,6 +131,8 @@ pwsh -File scripts\publish-release.ps1 -Version 0.1.1   # 打标签 + 建 GitHub
 ```
 
 - 改 Rust 代码后先跑 `npm run core:test`；改前端后先跑 `npm run build`（类型错误会直接拦住）与 `npm run ui:check`（约定自检）；动了 `signature.ts` / `hazard.ts` 里的纯函数再跑 `npm run test:ui`（vitest，固定 `vitest@2`——v3+ 要求 vite ≥6）。
+- **两个远端**：`origin` = 公开仓库 `officialscholar/UrbanSafe`（只有干净的公开历史），`archive` = 私有存档 `officialscholar/UrbanSafe-archive`（含完整开发历史与内部记录）。日常提交推 `origin`；推送前想确认历史里有真实姓名/项目名，先看存档库而不是公开库。
+- **公开前脱敏是常设要求**：真实人名、项目名、本机路径一律不许进 `origin`；`.agents/` 与 `docs/samples/` 被 `.gitignore` 排除，别为了"方便"把它们 `git add -f` 回去。
 - Rust 侧走 MinGW-w64（winget 装的 WinLibs UCRT），`scripts/rust.ps1` 会自动把 gcc 加进 PATH；直接敲 `cargo` 会因为找不到 C 编译器而失败。
 - 架构与工具接入方式见 `docs/架构设计.md`、`docs/工具接入指南.md`，改结构前先读。
 - 数据文件位于程序目录的 `data\urbsafe.db`（便携版，跟着 exe 走），调试前先备份整个 `data\`。
