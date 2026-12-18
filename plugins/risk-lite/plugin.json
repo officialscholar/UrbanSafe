@@ -1,0 +1,13 @@
+{
+  "id": "risk-lite",
+  "name": "风险辨识",
+  "group": "风险管控",
+  "icon": "◇",
+  "description": "按作业活动登记风险等级与控制措施，数据存在插件自己的键值空间里。",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "style": "style.css",
+  "order": 10,
+  "api": 1,
+  "allow": []
+}

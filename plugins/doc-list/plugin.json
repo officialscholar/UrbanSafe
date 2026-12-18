@@ -1,0 +1,13 @@
+{
+  "id": "doc-list",
+  "name": "资料清单",
+  "group": "安全检查",
+  "icon": "▤",
+  "description": "房屋市政工程施工现场安全资料全套目录（17 类 172 项），按类查阅资料名称、责任人、形成时点与标准依据。",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "style": "style.css",
+  "order": 31,
+  "api": 1,
+  "allow": ["openUrl"]
+}

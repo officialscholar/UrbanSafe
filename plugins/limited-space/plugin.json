@@ -1,0 +1,13 @@
+{
+  "id": "limited-space",
+  "name": "有限空间",
+  "group": "安全检查",
+  "icon": "⊙",
+  "description": "有限空间识别台账：按类型登记名称、数量、位置与责任人，可导出 Word / PDF。",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "style": "style.css",
+  "order": 29,
+  "api": 1,
+  "allow": ["saveBinaryExport", "savePdfExport"]
+}

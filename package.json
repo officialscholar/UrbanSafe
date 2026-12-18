@@ -1,0 +1,37 @@
+{
+  "name": "urbsafe",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "UrbanSafe — 房屋市政工程安全管理工具合集",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "app:dev": "tauri dev",
+    "app:build": "pwsh -NoProfile -File scripts/build-app.ps1",
+    "app:portable": "pwsh -NoProfile -File scripts/make-portable.ps1",
+    "ui:check": "node scripts/check-conventions.mjs",
+    "test:ui": "vitest run",
+    "ui:check:toggle": "node scripts/check-toggle-token.mjs",
+    "ui:check:ink": "node scripts/check-signature-ink.mjs",
+    "core:test": "pwsh -NoProfile -File scripts/rust.ps1 \"test -p urbsafe-core\"",
+    "core:check": "pwsh -NoProfile -File scripts/rust.ps1 check",
+    "core:cli": "pwsh -NoProfile -File scripts/rust.ps1 \"build -p urbsafe-cli --release\""
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.1.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.9"
+  }
+}

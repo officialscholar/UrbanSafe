@@ -1,0 +1,654 @@
+/* 知识合集 —— 插件样式
+ * 颜色 / 字号 / 间距全部取宿主变量，浅色、深色、彩色三套主题自动跟着换；
+ * 不在组件里判断主题，也不写死任何色值。
+ */
+
+.kb {
+  display: flex;
+  height: 100%;
+  min-height: 360px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-card);
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font-family: var(--font-system);
+}
+
+/* ---------------- 左栏：目录 ---------------- */
+
+.kb-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 264px;
+  min-height: 0;
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--separator);
+}
+
+.kb-find {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.kb-q {
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.kb-q::placeholder {
+  color: var(--label-quaternary);
+}
+
+.kb-q:focus-visible {
+  border-color: var(--system-blue);
+  box-shadow: 0 0 0 3px var(--fill-quaternary);
+}
+
+.kb-tree {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 8px 12px;
+  overflow-y: auto;
+}
+
+.kb-grp {
+  padding: 12px 8px 4px;
+  overflow: hidden;
+  color: var(--label-tertiary);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms var(--ease-out);
+}
+
+.kb-item:hover {
+  background: var(--fill-quaternary);
+}
+
+.kb-item.is-on {
+  background: var(--fill-secondary);
+}
+
+.kb-item.is-on .kb-item-n {
+  font-weight: 600;
+}
+
+.kb-item:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -2px;
+}
+
+.kb-item-n {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-item-m {
+  color: var(--label-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 正文命中的片段：最多两行，命中词打底色 */
+.kb-frag {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--label-tertiary);
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.kb-frag mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--system-yellow);
+  color: #1c1c1e;
+}
+
+.kb-side-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--separator);
+  color: var(--label-tertiary);
+  font-size: 11px;
+}
+
+.kb-warn {
+  color: var(--system-orange);
+}
+
+/* ---------------- 右栏：阅读 ---------------- */
+
+.kb-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  background: var(--bg-tertiary);
+}
+
+.kb-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.kb-meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kb-meta-t {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-meta-s {
+  overflow: hidden;
+  color: var(--label-tertiary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-acts {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+
+.kb-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: transform 100ms var(--ease-out), background 160ms var(--ease-out);
+}
+
+.kb-btn:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+}
+
+.kb-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.kb-btn:disabled {
+  color: var(--label-quaternary);
+  cursor: default;
+}
+
+.kb-btn:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 2px;
+}
+
+.kb-read {
+  flex: 1;
+  min-height: 0;
+  /* 左右留白跟着窗口走：窄窗 20px、宽窗最多 44px，正文不锁宽度 */
+  padding: 24px clamp(20px, 2.2vw, 44px) 64px;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  /* 宿主给 body 设了 user-select:none（桌面窗口防误选），正文必须放开，
+     否则光标拖不动、选不中，复制只能靠「复制全文」 */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ---------------- 文档内目录 ---------------- */
+
+.kb-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 目录是右侧常驻的一列，不浮在正文上：开着就并排，关了正文自动占满 */
+.kb-toc {
+  flex: none;
+  width: 236px;
+  padding: 10px 8px 20px;
+  overflow-y: auto;
+  border-left: 1px solid var(--separator);
+  background: var(--bg-secondary);
+}
+
+.kb-toc[hidden] {
+  display: none;
+}
+
+.kb-toc-i {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--label-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kb-toc-i:hover {
+  background: var(--fill-quaternary);
+  color: var(--label-primary);
+}
+
+.kb-toc-i:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -2px;
+}
+
+/* ---------------- 正文排版 ---------------- */
+
+.kb-doc {
+  max-width: none;
+  margin: 0;
+  color: var(--label-primary);
+  word-wrap: break-word;
+}
+
+.kb-doc > *:first-child {
+  margin-top: 0;
+}
+
+.kb-doc h1 {
+  margin: 0 0 18px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.kb-doc h2 {
+  margin: 30px 0 12px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.kb-doc h3 {
+  margin: 24px 0 10px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.kb-doc h4 {
+  margin: 20px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.kb-doc h5,
+.kb-doc h6 {
+  margin: 16px 0 6px;
+  color: var(--label-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kb-doc p {
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.85;
+}
+
+.kb-doc strong {
+  font-weight: 600;
+}
+
+.kb-doc em {
+  font-style: italic;
+}
+
+.kb-doc del {
+  color: var(--label-tertiary);
+}
+
+/* 文档里手写的 HTML：颜色一律内联，这里只补 markdown 侧的高亮与下划线 */
+.kb-doc mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--system-yellow);
+  color: #1c1c1e;
+}
+
+.kb-doc u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.kb-doc small {
+  font-size: 0.85em;
+}
+
+.kb-doc big {
+  font-size: 1.15em;
+}
+
+/* 原文里的内联颜色（<font color>/<span style>）：浅色直接用它，深色提亮一档才看得清 */
+.kb-doc [style*="--kb-c"] {
+  color: var(--kb-c);
+}
+
+:root[data-theme="dark"] .kb-doc [style*="--kb-c"] {
+  color: color-mix(in srgb, var(--kb-c) 55%, #ffffff);
+}
+
+.kb-list {
+  margin: 0 0 14px;
+  padding-left: 22px;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.kb-list li {
+  margin: 3px 0;
+}
+
+.kb-list .kb-list {
+  margin: 3px 0 0;
+}
+
+.kb-task {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  list-style: none;
+  margin-left: -18px;
+}
+
+.kb-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 6px;
+  border: 1px solid var(--separator-opaque);
+  border-radius: 4px;
+  color: var(--system-blue);
+  font-size: 11px;
+  line-height: 15px;
+  text-align: center;
+}
+
+.kb-task.is-done .kb-check {
+  border-color: transparent;
+  background: var(--system-blue);
+  color: #fff;
+}
+
+.kb-task.is-done {
+  color: var(--label-secondary);
+}
+
+.kb-ic {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--fill-quaternary);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.kb-code {
+  margin: 0 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+
+.kb-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--separator);
+  color: var(--label-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.kb-code pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+
+.kb-code code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre;
+}
+
+.kb-code-copy {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-tertiary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.kb-code-copy:hover {
+  color: var(--system-blue);
+}
+
+.kb-code-copy:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 1px;
+}
+
+.kb-quote {
+  margin: 0 0 16px;
+  padding: 8px 16px;
+  border-left: 3px solid var(--system-blue);
+  border-radius: 0 8px 8px 0;
+  background: var(--fill-quaternary);
+  color: var(--label-secondary);
+}
+
+.kb-quote p:last-child,
+.kb-quote ul:last-child,
+.kb-quote ol:last-child {
+  margin-bottom: 0;
+}
+
+.kb-tw {
+  margin: 0 0 16px;
+  overflow-x: auto;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+}
+
+.kb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.kb-table th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--bg-secondary);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.kb-table td {
+  padding: 8px 12px;
+  border-top: 1px solid var(--separator);
+  vertical-align: top;
+}
+
+.kb-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.kb-table tbody tr:hover {
+  background: var(--fill-quaternary);
+}
+
+.kb-hr {
+  margin: 26px 0;
+  border: 0;
+  border-top: 1px solid var(--separator);
+}
+
+.kb-link {
+  color: var(--system-blue);
+  text-decoration: none;
+}
+
+.kb-link:hover {
+  text-decoration: underline;
+}
+
+.kb-link-off {
+  border-bottom: 1px dashed var(--separator-opaque);
+  color: var(--label-secondary);
+}
+
+.kb-img {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--fill-quaternary);
+  color: var(--label-tertiary);
+  font-size: 0.92em;
+}
+
+/* ---------------- 空态 ---------------- */
+
+.kb-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 300px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+.kb-empty-t {
+  margin: 0;
+  color: var(--label-primary);
+  font-size: 15px;
+}
+
+.kb-empty-s {
+  margin: 0;
+  max-width: 520px;
+  color: var(--label-secondary);
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.kb-empty-s code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--fill-quaternary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+.kb-tip {
+  margin: 0;
+  padding: 12px 10px;
+  color: var(--label-tertiary);
+  font-size: 12px;
+}
+
+@media (max-width: 820px) {
+  .kb-side {
+    width: 208px;
+  }
+
+  .kb-read {
+    padding: 20px 20px 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-item,
+  .kb-btn {
+    transition: none;
+  }
+
+  .kb-read {
+    scroll-behavior: auto;
+  }
+}

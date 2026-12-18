@@ -1,0 +1,48 @@
+# 依赖与构建产物
+node_modules/
+dist/
+src-tauri/target/
+
+# 发布包（便携版 / 安装包，体积大，用备份与产物目录管理）
+release/
+*.7z
+
+# 数据与库文件（真实业务数据不进版本库）
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# 每轮改动前的人工快照（与 git 历史重复）
+backups/
+bak-r*/
+
+# 内部协作资料：经验账本、红线清单、设计上下文——只在本机，不随源码公开
+.agents/
+
+# 真实单据样张（含具体单位与人名），只在本机
+docs/samples/
+
+# 插件目录里的历史备份（插件本身入库，备份不入库）
+plugins/_backup/
+
+# 一次性补丁脚本与构建日志（历史遗留，别再往仓库根丢）
+patch_*.py
+build-r*.log
+
+# 第三方工具的本地记忆目录
+.workbuddy/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+# 单测跑出来的样例导出（每次 core:test 都会重生）
+src-tauri/crates/urbsafe-core/exports/
+
+
+# tauri 每次构建重生成的 schema
+src-tauri/gen/
+

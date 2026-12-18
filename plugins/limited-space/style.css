@@ -1,0 +1,765 @@
+/* 有限空间 —— 插件样式
+ * 颜色 / 字号 / 间距全部取宿主变量，浅色与深色自动跟着换，不写死任何色值。
+ */
+
+.ls {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  color: var(--label-primary);
+  font-size: var(--text-body-sm, 13px);
+}
+
+.ls-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  min-height: 44px;
+}
+
+/* 分段控件：与宿主「基础数据」页的 .segmented 同一套规格（灰底 + 白色选中块） */
+.ls-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-md, 8px);
+  background: var(--fill-tertiary);
+}
+
+.ls-tab {
+  height: 32px;
+  min-width: 0;
+  padding: 0 var(--space-4, 16px);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-secondary);
+  font: inherit;
+  font-size: var(--text-footnote, 13px);
+  font-weight: var(--font-weight-medium, 500);
+  cursor: pointer;
+  transition: background var(--duration-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.ls-tab:hover {
+  color: var(--label-primary);
+}
+
+.ls-tab.is-on {
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font-weight: var(--font-weight-semibold, 600);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.08));
+}
+
+.ls-tab:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 1px;
+}
+
+.ls-count {
+  font-size: var(--text-footnote, 12px);
+  color: var(--label-secondary);
+}
+
+.ls-acts {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.ls-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: var(--text-callout, 13px);
+  cursor: pointer;
+  transition: transform 100ms var(--ease-out, ease-out), background 160ms var(--ease-out, ease-out);
+}
+
+.ls-btn:hover {
+  background: var(--bg-tertiary);
+}
+
+.ls-btn:active {
+  transform: scale(0.98);
+}
+
+.ls-btn:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 2px;
+}
+
+.ls-btn svg {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+
+.ls-btn.is-primary {
+  background: var(--system-blue);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+
+.ls-btn.is-primary:hover {
+  filter: brightness(1.06);
+}
+
+.ls-menu-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.ls-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  min-width: 190px;
+  padding: 4px;
+  background: var(--bg-elevated, var(--bg-primary));
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md, 12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+}
+
+.ls-menu button {
+  display: block;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm, 8px);
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ls-menu button:hover {
+  background: var(--bg-tertiary);
+}
+
+.ls-msg {
+  font-size: var(--text-footnote, 12px);
+  color: var(--label-secondary);
+  padding: 6px 2px;
+  word-break: break-all;
+}
+
+.ls-msg.is-error {
+  color: var(--system-red);
+}
+
+/* ---- 表格 ---- */
+
+.ls-card {
+  background: var(--bg-primary);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg, 14px);
+  overflow: hidden;
+}
+
+.ls-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+/* 列宽由脚本按列权重写进 colgroup，这里只固定删除列 */
+.ls-table col.c-del {
+  width: 46px;
+}
+
+.ls-table th {
+  height: 40px;
+  padding: 0 10px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--separator);
+  color: var(--label-secondary);
+  font-size: var(--text-footnote, 12px);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ls-table th.c-no,
+.ls-table th.c-del {
+  text-align: center;
+}
+
+.ls-table th.c-del {
+  width: 46px;
+}
+
+.ls-table td {
+  height: 44px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--separator);
+  vertical-align: top;
+}
+
+.ls-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ls-table tbody tr:hover {
+  background: var(--bg-secondary);
+}
+
+.ls-no {
+  text-align: center;
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: 36px;
+}
+
+.ls-table input,
+.ls-table textarea {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 8px);
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  line-height: 1.5;
+}
+
+.ls-table input {
+  height: 36px;
+}
+
+/* 多行格子：高度由脚本按 scrollHeight 撑开，横向不出现滚动条 */
+.ls-table textarea {
+  min-height: 36px;
+  max-height: 260px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-y: auto;
+  resize: none;
+}
+
+.ls-table input::placeholder,
+.ls-table textarea::placeholder {
+  color: var(--label-tertiary, var(--label-secondary));
+  opacity: 0.7;
+}
+
+.ls-table input:hover,
+.ls-table textarea:hover {
+  border-color: var(--separator);
+}
+
+.ls-table input:focus,
+.ls-table textarea:focus {
+  outline: none;
+  border-color: var(--system-blue);
+  background: var(--bg-primary);
+}
+
+.ls-num {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ls-type {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 8px);
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ls-type:hover {
+  border-color: var(--separator);
+}
+
+.ls-type:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 1px;
+}
+
+.ls-type.is-empty {
+  color: var(--label-secondary);
+}
+
+.ls-type svg {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  opacity: 0.55;
+}
+
+.ls-type-in {
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--system-blue);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font: inherit;
+}
+
+.ls-del-cell {
+  text-align: center;
+}
+
+.ls-del {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--label-secondary);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ls-del:hover {
+  background: var(--bg-tertiary);
+  color: var(--system-red);
+}
+
+.ls-empty {
+  padding: 56px 24px;
+  text-align: center;
+}
+
+.ls-empty-t {
+  margin: 0 0 6px;
+  font-size: var(--text-body, 14px);
+  color: var(--label-primary);
+}
+
+.ls-empty-s {
+  margin: 0;
+  font-size: var(--text-footnote, 12px);
+  color: var(--label-secondary);
+}
+
+/* ---- 类型浮层 ---- */
+
+.ls-pick {
+  position: absolute;
+  z-index: 40;
+  overflow: auto;
+  padding: 4px;
+  background: var(--bg-elevated, var(--bg-primary));
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md, 12px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
+}
+
+.ls-pick-q-wrap {
+  position: sticky;
+  top: 0;
+  padding: 4px 4px 8px;
+  background: inherit;
+}
+
+.ls-pick-q {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font: inherit;
+}
+
+.ls-pick-q:focus {
+  outline: 1px solid var(--system-blue);
+}
+
+.ls-pick-group {
+  margin: 6px 0 2px;
+  padding: 0 10px;
+  color: var(--label-secondary);
+  font-size: 11px;
+  letter-spacing: 0.3px;
+}
+
+.ls-pick-in button {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm, 8px);
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ls-pick-in button:hover,
+.ls-pick-in button.is-cur {
+  background: var(--bg-tertiary);
+}
+
+.ls-pick-in button.is-cur {
+  box-shadow: inset 0 0 0 1px var(--system-blue);
+}
+
+/* ---- 列设置弹窗 ---- */
+
+.ls-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+[data-theme='dark'] .ls-modal {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+/* display:flex 会盖掉 [hidden] 的 UA display:none，必须显式关掉 */
+.ls-modal[hidden] {
+  display: none;
+}
+
+.ls-dlg {
+  display: flex;
+  flex-direction: column;
+  width: 600px;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 96px);
+  overflow: hidden;
+  background: var(--bg-primary);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg, 14px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.24);
+}
+
+.ls-dlg-hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 12px 20px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.ls-dlg-hd h2 {
+  margin: 0;
+  color: var(--label-primary);
+  font-size: var(--text-headline, 15px);
+  font-weight: 600;
+}
+
+.ls-dlg-hd span {
+  color: var(--label-secondary);
+  font-size: var(--text-footnote, 12px);
+}
+
+.ls-dlg-x {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fill-tertiary);
+  color: var(--label-secondary);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ls-dlg-x:hover {
+  background: var(--fill-secondary);
+  color: var(--label-primary);
+}
+
+.ls-dlg-bd {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 14px 20px 18px;
+}
+
+.ls-sec {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 0 6px;
+  color: var(--label-secondary);
+  font-size: var(--text-footnote, 12px);
+  font-weight: 600;
+}
+
+.ls-sec:first-child {
+  margin-top: 0;
+}
+
+.ls-sec em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--label-tertiary);
+}
+
+.ls-dlg-col {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm, 8px);
+}
+
+.ls-dlg-col:hover {
+  background: var(--bg-secondary);
+}
+
+/* 宿主把 input 的默认外观去掉了，勾选框要自己画，否则只剩一个看不见的空盒子 */
+.ls-chk {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.ls-chk input {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid var(--label-tertiary, #a1a1a6);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  cursor: pointer;
+  transition: background 120ms var(--ease-out, ease-out), border-color 120ms var(--ease-out, ease-out);
+}
+
+.ls-chk input:hover {
+  border-color: var(--system-blue);
+}
+
+.ls-chk input:checked {
+  border-color: var(--system-blue);
+  background: var(--system-blue);
+}
+
+.ls-chk input:checked::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 1.5px;
+  width: 5px;
+  height: 9px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.ls-chk input:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 2px;
+}
+
+.ls-inp {
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: var(--text-callout, 13px);
+}
+
+.ls-inp:hover {
+  border-color: var(--label-tertiary, #a1a1a6);
+  background: var(--bg-primary);
+}
+
+.ls-inp:focus {
+  outline: none;
+  border-color: var(--system-blue);
+  background: var(--bg-primary);
+}
+
+.ls-dlg-col .ls-inp-name {
+  flex: 1 1 auto;
+}
+
+.ls-dlg-col .ls-inp-w {
+  flex: 0 0 58px;
+  width: 58px;
+  text-align: center;
+}
+
+.ls-dlg-col .ls-pct {
+  flex: 0 0 40px;
+  color: var(--label-tertiary);
+  font-size: var(--text-caption1, 11px);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ls-dlg-col .ls-tag {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--label-secondary);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.ls-ico {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--label-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ls-ico:hover {
+  background: var(--fill-tertiary);
+  color: var(--label-primary);
+}
+
+.ls-ico[disabled] {
+  opacity: 0.3;
+  cursor: default;
+  background: transparent;
+}
+
+/* 宿主清掉了 select 的默认外观，箭头得自己带 */
+.ls-sel {
+  height: 30px;
+  padding: 0 26px 0 8px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm, 8px);
+  background-color: var(--bg-secondary);
+  background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238E8E93' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  color: var(--label-primary);
+  font: inherit;
+  font-size: var(--text-callout, 13px);
+  cursor: pointer;
+}
+
+.ls-sel:focus {
+  outline: none;
+  border-color: var(--system-blue);
+}
+
+.ls-row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ls-row2 .ls-inp {
+  flex: 1 1 160px;
+}
+
+.ls-dlg-tip {
+  margin: 6px 4px 0;
+  color: var(--label-tertiary);
+  font-size: var(--text-caption1, 11px);
+}
+
+.ls-dlg-warn {
+  margin: 8px 4px 0;
+  color: var(--system-red);
+  font-size: var(--text-footnote, 12px);
+}
+
+.ls-dlg-ft {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--separator);
+}
+
+.ls-dlg-btn {
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: var(--text-callout, 13px);
+  cursor: pointer;
+}
+
+.ls-dlg-btn:hover {
+  background: var(--bg-tertiary);
+}
+
+.ls-dlg-btn.is-small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--text-footnote, 12px);
+}
+
+.ls-dlg-btn.is-primary {
+  border-color: transparent;
+  background: var(--system-blue);
+  color: #fff;
+}
+
+.ls-dlg-btn.is-primary:hover {
+  filter: brightness(0.95);
+}
+
+.ls-dlg-sp {
+  flex: 1 1 auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ls-btn {
+    transition: none;
+  }
+  .ls-btn:active {
+    transform: none;
+  }
+}

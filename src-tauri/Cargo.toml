@@ -1,0 +1,39 @@
+[package]
+name = "urbsafe"
+version = "0.1.0"
+description = "UrbanSafe — 房屋市政工程安全管理工具合集"
+edition = "2021"
+rust-version = "1.77"
+
+# 说明：不产出 cdylib。
+# Windows GNU 工具链下，Tauri 的 cdylib 会导出数万个符号，
+# MinGW 的 ld 导出口序号上限 65535，会报 "export ordinal too large: 91112"。
+# 桌面端只需要可执行文件，因此只保留 bin 目标（src/main.rs）。
+# 将来若要出 Android/iOS，再按需加回 ["staticlib", "cdylib", "rlib"] 并改用 MSVC 工具链。
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+urbsafe-core = { path = "crates/urbsafe-core" }
+
+# 单实例锁 + 把已有窗口唤到前台（只用 Win32，不引第三方单实例库）
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[workspace]
+members = [".", "crates/urbsafe-core", "crates/urbsafe-cli"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "z"
+panic = "abort"
+strip = true

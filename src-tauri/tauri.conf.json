@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "UrbanSafe",
+  "version": "0.1.0",
+  "identifier": "com.urbsafe.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "appDirectoriesOverride": "./data",
+    "windows": [
+      {
+        "title": "UrbanSafe",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": false,
+        "dragDropEnabled": false,
+        "shadow": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "UrbanSafe",
+    "copyright": "© 2026 UrbanSafe",
+    "category": "Business",
+    "shortDescription": "房屋市政工程安全管理工具合集",
+    "longDescription": "共享同一套基础数据底座的房屋市政工程安全管理工具合集：工程档案、参建单位、人员台账、部位树与各安全管理工具。"
+  }
+}

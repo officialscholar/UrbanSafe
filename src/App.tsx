@@ -1,0 +1,409 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { api, isTauri } from '@/core/api';
+import type { Bootstrap, ToolManifest } from '@/core/types';
+import { toolComponents } from '@/tools/registry';
+import { Empty } from '@/ui';
+import { ErrorBoundary } from '@/ui/ErrorBoundary';
+import { TitleBar } from '@/ui/TitleBar';
+import { loadPlugins, type LoadedPlugin } from '@/plugins/loader';
+import { PluginHost } from '@/plugins/PluginHost';
+
+/** 侧栏固定顺序：工作台 → 安全检查 →（插件组）→ 数据底座 */
+const GROUP_ORDER = ['工作台', '安全检查', '数据底座'];
+
+function groupRank(name: string, pluginGroups: string[]): number {
+  if (name === '数据底座') return 1000;
+  const i = GROUP_ORDER.indexOf(name);
+  if (i >= 0) return i;
+  const j = pluginGroups.indexOf(name);
+  return 10 + (j < 0 ? 999 : j);
+}
+
+export default function App() {
+  const [boot, setBoot] = useState<Bootstrap | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [activeId, setActiveIdState] = useState(
+    () => window.location.hash.replace(/^#/, '').split('/')[0] || 'overview',
+  );
+  /** 页面切换方向：1 往左滑（去后面的工具），-1 往右滑；按导航顺序算 */
+  const [dir, setDir] = useState(1);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  /** 导航里的滑动指示块：跟着当前工具走，切换时滑过去而不是闪一下 */
+  const navListRef = useRef<HTMLDivElement | null>(null);
+  const navItemRefs = useRef(new Map<string, HTMLButtonElement>());
+  const [navMark, setNavMark] = useState<{ top: number; height: number } | null>(null);
+  /** 启动自愈提示（库损坏后已用备份顶上之类），关掉就不再显示 */
+  const [startupNote, setStartupNote] = useState<string | null>(null);
+  /** 外部（CLI / agent）改过库时 +1：让当前工具页重挂载一次，重新拉数据 */
+  const [dataEpoch, setDataEpoch] = useState(0);
+  /** 从 plugins\ 目录扫出来的插件（每个文件夹算一个工具） */
+  const [plugins, setPlugins] = useState<LoadedPlugin[]>([]);
+  const [pluginNote, setPluginNote] = useState<string | null>(null);
+
+  /* 这两个函数会作为 props 交给插件宿主，必须稳定：
+     插件宿主的 effect 依赖它们，一旦每次渲染都换新引用，插件就会被反复重挂，
+     插件内部状态（比如资料清单停在哪个分类）会被打回初始值。
+     —— 最大化 / 缩放窗口会触发导航指示块重算 → App 重渲染，所以这不是小概率事件。 */
+  const openTool = useCallback((id: string) => {
+    setActiveIdState(id);
+    window.location.hash = id;
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const id = window.location.hash.replace(/^#/, '').split('/')[0] || 'overview';
+      setActiveIdState(id);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    api
+      .bootstrap()
+      .then(setBoot)
+      .catch((e) => setError(String(e)));
+  }, []);
+
+  useEffect(() => {
+    if (boot?.notice) setStartupNote(boot.notice);
+  }, [boot]);
+
+  /* 每日首次启动自动备份：当天已备过后端会直接返回 null，不重复写盘。
+     失败不打扰用户——库坏了有启动自检兜底，这里静默即可。 */
+  useEffect(() => {
+    if (!boot || !isTauri()) return;
+    const d = new Date();
+    const date = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(
+      d.getDate(),
+    ).padStart(2, '0')}`;
+    api.backupDaily(date).catch(() => undefined);
+  }, [boot]);
+
+  /* 插件：扫 plugins\ 目录，把每个入口脚本加载进来。
+     放进文件夹就在导航出现，不用重编 exe；坏插件只坏自己那一页，不拦启动。 */
+  useEffect(() => {
+    if (!isTauri()) return;
+    let alive = true;
+    loadPlugins()
+      .then((r) => {
+        if (!alive) return;
+        setPlugins(r.items);
+        const bad = [
+          ...r.problems.map((p) => `${p.dir}：${p.message}`),
+          ...r.items.filter((i) => i.error).map((i) => `${i.manifest.name}：${i.error}`),
+        ];
+        if (bad.length) {
+          setPluginNote(
+            `有 ${bad.length} 个插件没加载成功——${bad.slice(0, 3).join('；')}${
+              bad.length > 3 ? ' …' : ''
+            }`,
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** 工具内切换工程后刷新外壳（工程编号、总览数据都跟着变） */
+  const reloadBoot = useCallback(async () => {
+    try {
+      setBoot(await api.bootstrap());
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  /* 外观上的「外部改动感知」：CLI / agent 直接写库，界面不会收到任何通知。
+     每 4 秒（且只在窗口可见时）问一次 SQLite 的 `PRAGMA data_version`：
+       · 它只在**别的连接**写过库时才变，本进程自己的保存不改变它，
+         所以不存在「自己保存把自己刷掉」的问题（旧实现比文件时间戳 + 12 秒自写宽限，
+         那个宽限只要和轮询节奏撞上就会误判）；
+       · 用户正在输入 → 先记下，等手离开输入框再刷，不打断、不弹条；
+       · 否则直接把当前工具页重挂载，数据重新拉一遍，界面自己就对上了。 */
+  useEffect(() => {
+    if (!isTauri()) return;
+    let last = 0;
+    let pending = false;
+    let alive = true;
+    const check = async () => {
+      const version = await api.dbVersion().catch(() => 0);
+      if (!alive || !version) return;
+      if (!last) {
+        last = version;
+        return;
+      }
+      if (version === last && !pending) return;
+      const el = document.activeElement as HTMLElement | null;
+      const typing =
+        !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+      if (typing) {
+        pending = true;
+        return;
+      }
+      pending = false;
+      last = version;
+      setDataEpoch((n) => n + 1);
+      void reloadBoot();
+    };
+    const tick = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    const timer = window.setInterval(tick, 4000);
+    window.addEventListener('focus', tick);
+    void check();
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', tick);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** 插件 → 工具清单。id 加 `plugin:` 前缀，避免与内置工具撞名 */
+  const pluginTools = useMemo<ToolManifest[]>(() => {
+    const order = new Map(plugins.map((p) => [`plugin:${p.manifest.id}`, p.manifest.order]));
+    return plugins
+      .map((p) => ({
+        id: `plugin:${p.manifest.id}`,
+        name: p.manifest.name,
+        group: p.manifest.group || '插件',
+        icon: p.manifest.icon || '▣',
+        description: p.manifest.description,
+        version: p.manifest.version,
+        status: 'ready' as const,
+        plugin: true,
+      }))
+      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  }, [plugins]);
+
+  /** 全体工具：内置（未接入的也留着，总览里要显示「待接入」）+ 插件 */
+  const allTools = useMemo<ToolManifest[]>(
+    () => [...(boot?.tools ?? []), ...pluginTools],
+    [boot, pluginTools],
+  );
+
+  const groups = useMemo(() => {
+    const map = new Map<string, ToolManifest[]>();
+    allTools.forEach((t) => {
+      if (t.status !== 'ready') return;
+      const list = map.get(t.group) ?? [];
+      list.push(t);
+      map.set(t.group, list);
+    });
+    // 固定顺序：工作台 → 安全检查 →（插件组）→ 数据底座
+    // 数据底座固定钉底（.nav-group--bottom），插件组一律排在它前面。
+    const pluginGroups = [...map.keys()].filter((g) => !GROUP_ORDER.includes(g));
+    return [...map.entries()].sort(
+      (a, b) => groupRank(a[0], pluginGroups) - groupRank(b[0], pluginGroups),
+    );
+  }, [allTools]);
+
+  /** 导航里的顺序，用来决定这一页从左边还是右边滑进来（只算真正显示出来的工具） */
+  const order = useMemo(() => groups.flatMap(([, tools]) => tools.map((t) => t.id)), [groups]);
+  const prevId = useRef(activeId);
+  /* order 只用来判断「这一页从哪边滑进来」，用 ref 取最新值：
+     若把它写进依赖，每次 boot 刷新（新数组）都会再跑一遍，页面会被拉回顶部。 */
+  const orderRef = useRef(order);
+  orderRef.current = order;
+  useEffect(() => {
+    const list = orderRef.current;
+    const from = list.indexOf(prevId.current);
+    const to = list.indexOf(activeId);
+    if (from >= 0 && to >= 0 && from !== to) setDir(to > from ? 1 : -1);
+    prevId.current = activeId;
+    // 换页时回到顶部，别停在上一页的滚动位置
+    if (canvasRef.current) canvasRef.current.scrollTop = 0;
+  }, [activeId]);
+
+  const active = allTools.find((t) => t.id === activeId) ?? null;
+  const ToolImpl = active ? toolComponents[active.id] : undefined;
+  const activePlugin = active?.plugin
+    ? plugins.find((p) => `plugin:${p.manifest.id}` === active.id) ?? null
+    : null;
+
+  /** 指示块位置：量当前按钮在导航列表里的位置，窗口缩放时重算。
+  用 useLayoutEffect：换页那一帧就把它挪到位，否则会慢半拍、看着像卡一下 */
+  useLayoutEffect(() => {
+    const measure = () => {
+      const btn = navItemRefs.current.get(activeId);
+      if (!btn) {
+        setNavMark((prev) => (prev === null ? prev : null));
+        return;
+      }
+      const next = { top: btn.offsetTop, height: btn.offsetHeight };
+      /* 位置没变就别 set：窗口最大化 / 拖边只改横向宽度，
+         纵向的 top 与行高完全不变，却会让整棵树重渲染一次 */
+      setNavMark((prev) =>
+        prev && prev.top === next.top && prev.height === next.height ? prev : next,
+      );
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [activeId, boot]);
+
+  return (
+    <div className="shell">
+      <TitleBar title={active ? `UrbanSafe · ${active.name}` : 'UrbanSafe'} />
+      <div className="app">
+        <aside className="sidebar">
+          <div className="brand">
+            <div className="brand-mark" aria-hidden="true">
+              US
+            </div>
+            <div>
+              <div className="brand-title">UrbanSafe</div>
+              <div className="brand-sub">房屋市政工程安全管理</div>
+            </div>
+          </div>
+
+          <div className="nav-list" ref={navListRef}>
+            <span
+              className={`nav-mark${navMark ? '' : ' is-hidden'}`}
+              aria-hidden="true"
+              style={
+                navMark
+                  ? { transform: `translateY(${navMark.top}px)`, height: navMark.height }
+                  : undefined
+              }
+            />
+            {groups.map(([group, tools], gi) => (
+              <nav
+                className={`nav-group${gi === groups.length - 1 ? ' nav-group--bottom' : ''}`}
+                key={group}
+                aria-label={group}
+              >
+                <div className="nav-group-label">{group}</div>
+                {tools.map((t) => (
+                  <button
+                    key={t.id}
+                    ref={(el) => {
+                      if (el) navItemRefs.current.set(t.id, el);
+                      else navItemRefs.current.delete(t.id);
+                    }}
+                    className={`nav-item${t.id === activeId ? ' is-active' : ''}`}
+                    onClick={() => t.status === 'ready' && openTool(t.id)}
+                    disabled={t.status !== 'ready'}
+                    aria-current={t.id === activeId ? 'page' : undefined}
+                  >
+                    <span className="nav-icon" aria-hidden="true">
+                      {t.icon}
+                    </span>
+                    <span>{t.name}</span>
+                    {t.status !== 'ready' ? <span className="nav-tail">待接入</span> : null}
+                  </button>
+                ))}
+              </nav>
+            ))}
+          </div>
+
+          <div className="sidebar-foot">
+            <span
+              className="sidebar-code"
+              title={
+                isTauri()
+                  ? `${boot?.project.name ?? ''} ${boot?.project.code ?? ''}`.trim()
+                  : '浏览器预览'
+              }
+            >
+              {isTauri() ? (boot?.project.code ?? '—') : '浏览器预览'}
+            </span>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => window.location.reload()}
+              aria-label="重新加载数据"
+              title="重新加载数据"
+            >
+              ↻
+            </button>
+          </div>
+          <div className="sidebar-runtime">{boot?.runtime ?? '连接中…'}</div>
+        </aside>
+
+        <main className="workspace">
+          <div className="canvas" ref={canvasRef}>
+            {startupNote ? (
+              <div className="startup-note">
+                <div className="notice">
+                  <span>{startupNote}</span>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    onClick={() => setStartupNote(null)}
+                  >
+                    知道了
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            {pluginNote ? (
+              <div className="startup-note">
+                <div className="notice">
+                  <span>{pluginNote}</span>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    onClick={() => setPluginNote(null)}
+                  >
+                    知道了
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            <div className="page-slide" key={activeId} data-dir={dir}>
+              {error ? (
+                <div className="canvas-inner">
+                  <div className="notice">
+                    <span>
+                      <strong>启动失败：</strong>
+                      {error}
+                    </span>
+                  </div>
+                </div>
+              ) : !boot ? (
+                <div className="canvas-inner">
+                  <div className="card">正在加载数据底座…</div>
+                </div>
+              ) : !active ? (
+                <div className="canvas-inner">
+                  <div className="card">
+                    <Empty title="请选择左侧工具" />
+                  </div>
+                </div>
+              ) : activePlugin ? (
+                <ErrorBoundary key={`${activeId}#${dataEpoch}`}>
+                  <PluginHost
+                    plugin={activePlugin}
+                    project={boot.project}
+                    openTool={openTool}
+                    reloadBoot={reloadBoot}
+                  />
+                </ErrorBoundary>
+              ) : ToolImpl ? (
+                <ErrorBoundary key={`${activeId}#${dataEpoch}`}>
+                  <ToolImpl
+                    ctx={{ project: boot.project, tools: allTools, openTool, reloadBoot }}
+                  />
+                </ErrorBoundary>
+              ) : (
+                <div className="canvas-inner">
+                  <div className="card">
+                    <Empty
+                      title={active ? `「${active.name}」尚未接入界面模块` : '请选择左侧工具'}
+                      hint={active ? '该工具已在底座注册，前端模块待补齐。' : undefined}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

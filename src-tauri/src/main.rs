@@ -1,0 +1,1328 @@
+//! UrbanSafe 桌面端：Tauri 壳层 + IPC 命令
+//!
+//! 命令命名约定：
+//!   * 底座级：bootstrap / dashboard_stats / db_path
+//!   * 工具级：`<tool>_<action>`，如 basic_data / org_save / org_delete
+//! 前端在 src/core/api.ts 一一对应，新增工具时只在两端各加一组即可。
+//!
+//! 单可执行文件结构：本文件即整个后端，数据逻辑全部在 crates/urbsafe-core。
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::Manager;
+use urbsafe_core::org::{self as org_mod, DeleteReport, Dept, DeptInput, OrgStructure, Post, PostInput};
+use urbsafe_core::models::{
+    BasicData, Crew, CrewInput, DashboardStats, HazardLedgerRow, HazardReviewInput, Inspection,
+    InspectionBootstrap, InspectionInput, Location, LocationInput, LogHazardPromoteInput, Org,
+    OrgInput, Penalty, PenaltyAccount, PenaltyAccountInput, PenaltyBootstrap, PenaltyConfig,
+    PenaltyInput, Person, PersonInput, Project, ProjectInput, ProjectUsage, SafetyLog,
+    SafetyLogInput, SeedDefaults, Signature, SignatureInput, ToolManifest,
+};
+use urbsafe_core::hazardwork::{
+    HazardWorkBootstrap, HazardWorkDef, HazardWorkDefInput, HazardWorkEntry, HazardWorkInput,
+    Verdict,
+};
+use urbsafe_core::pack::{self, ImportReport};
+use urbsafe_core::{
+    backup, basic, defaults, hazardwork, inspect, inspectdoc, inspectpdf, ledger, logpdf, media,
+    penalty, penaltydoc, penaltypdf, repo, xlsx, Connection,
+};
+
+mod cli;
+
+struct AppState {
+    conn: Mutex<Connection>,
+    db_path: PathBuf,
+    /// 启动自愈提示，只在第一次 bootstrap 时给前端
+    notice: std::sync::Mutex<Option<String>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Bootstrap {
+    project: Project,
+    tools: Vec<ToolManifest>,
+    runtime: String,
+    /// 启动时的自愈提示（库损坏后已从备份恢复之类），没发生事就是 null
+    notice: Option<String>,
+}
+
+/// 数据备份页要的信息：库大小、照片占用、备份清单
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackupInfo {
+    db_path: String,
+    db_bytes: u64,
+    photo_bytes: u64,
+    photo_count: usize,
+    /// 备份共享照片仓库（backups\_media）的占用与张数
+    media_bytes: u64,
+    media_count: usize,
+    backups: Vec<backup::BackupEntry>,
+}
+
+/// 工具注册表（后端侧）：声明有哪些工具、属于哪个分组、是否已接入。
+/// 新增工具 = 这里加一条 + crates 里加业务表 + 前端 registry 加一行。
+///
+/// 真正的清单在 `urbsafe_core::api::tool_manifests()`，界面与 CLI 读同一份，
+/// 不要在两边各写一套（会漂移）。
+fn tool_manifests() -> Vec<ToolManifest> {
+    urbsafe_core::api::tool_manifests()
+}
+
+#[tauri::command(async)]
+fn bootstrap(state: tauri::State<'_, AppState>) -> Result<Bootstrap, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    let notice = state
+        .notice
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take();
+    Ok(Bootstrap {
+        project,
+        tools: tool_manifests(),
+        // 版本号也放这儿：装的是哪个版本，侧栏底部一眼能看到（升级后能对上）
+        runtime: format!("Tauri · SQLite 本地库 · v{}", env!("CARGO_PKG_VERSION")),
+        notice,
+    })
+}
+
+#[tauri::command(async)]
+fn dashboard_stats(state: tauri::State<'_, AppState>) -> Result<DashboardStats, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    repo::dashboard(&conn, &project.id).map_err(|e| e.to_string())
+}
+
+/* ============================ 安全日志 ============================ */
+
+#[tauri::command(async)]
+fn safety_log_list(
+    state: tauri::State<'_, AppState>,
+    from: Option<String>,
+    to: Option<String>,
+) -> Result<Vec<SafetyLog>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    repo::list_logs(&conn, &project.id, from.as_deref(), to.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn safety_log_save(
+    state: tauri::State<'_, AppState>,
+    input: SafetyLogInput,
+) -> Result<SafetyLog, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repo::save_log(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn safety_log_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repo::delete_log(&conn, &id).map_err(|e| e.to_string())
+}
+
+/// 导出 PDF：scope = day（单日）/ month（整月：封面 + 当月每日日志页）
+/// key 为日期 2026-12-10 或月份 2026-12
+///
+/// 只把「读库」包在锁里，PDF 生成放在锁外：整月导出要 2 秒多，
+/// 一直攥着连接会让同时进来的其他命令（总览统计等）排队干等。
+#[tauri::command(async)]
+fn safety_log_export(
+    state: tauri::State<'_, AppState>,
+    scope: String,
+    key: String,
+) -> Result<String, String> {
+    let month = if key.len() >= 7 { key[..7].to_string() } else { key.clone() };
+    let (from, to) = match scope.as_str() {
+        "day" => (key.clone(), key.clone()),
+        _ => (format!("{month}-01"), format!("{month}-31")),
+    };
+    let (project, logs, signatures) = {
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+        let logs = repo::list_logs(&conn, &project.id, Some(&from), Some(&to))
+            .map_err(|e| e.to_string())?;
+        // 签名按姓名随日志打印：这里一次性取全工程的签名，logpdf 内部按 signer 匹配
+        let signatures = repo::list_signatures(&conn, &project.id).map_err(|e| e.to_string())?;
+        (project, logs, signatures)
+    };
+    let out_dir = pack::export_dir(&state.db_path, "安全日志");
+    let path = logpdf::export(&project, &logs, &scope, &key, &signatures, &out_dir)?;
+    // exports_dir 会 canonicalize，Windows 下带 \\?\ 前缀；界面里和 explorer /select 都不喜欢它
+    let shown = path.to_string_lossy().to_string();
+    let shown = shown.strip_prefix(r"\\?\").unwrap_or(&shown).to_string();
+    Ok(shown)
+}
+
+#[tauri::command(async)]
+fn signature_list(state: tauri::State<'_, AppState>) -> Result<Vec<Signature>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    repo::list_signatures(&conn, &project.id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn signature_save(
+    state: tauri::State<'_, AppState>,
+    input: SignatureInput,
+) -> Result<Signature, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repo::save_signature(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn signature_delete(
+    state: tauri::State<'_, AppState>,
+    name: String,
+) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    repo::delete_signature(&conn, &project.id, &name).map_err(|e| e.to_string())
+}
+
+/// 在资源管理器里定位到导出的文件（导出后一点就能看到成品）
+#[tauri::command(async)]
+fn reveal_file(path: String) -> Result<(), String> {
+    Command::new("explorer.exe")
+        .arg(format!("/select,{path}"))
+        .spawn()
+        .map_err(|e| format!("打开资源管理器失败：{e}"))?;
+    Ok(())
+}
+
+/// 用系统默认浏览器打开外链（插件「资料清单」的编制依据）
+#[tauri::command(async)]
+fn open_url(url: String) -> Result<(), String> {
+    urbsafe_core::api::open_url(&url)
+}
+
+/// 数据文件位置，供「打开数据目录」「备份」使用
+#[tauri::command(async)]
+fn db_path(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    Ok(state.db_path.to_string_lossy().to_string())
+}
+
+/// 数据库最近改动时间（毫秒）：界面靠它发现「库被 CLI / agent 改过」
+#[tauri::command(async)]
+fn db_stamp(state: tauri::State<'_, AppState>) -> Result<i64, String> {
+    Ok(urbsafe_core::api::db_stamp(&state.db_path))
+}
+
+/// SQLite 的 `PRAGMA data_version`：**只有别的连接写过库时才会变**，
+/// 本进程自己的写入不改变它。用它判断「CLI / agent 改过库」比文件时间戳准，
+/// 也不会被自己的保存误触发、把当前页重挂掉（之前靠时间戳 + 12 秒宽限兜着）。
+#[tauri::command(async)]
+fn db_version(state: tauri::State<'_, AppState>) -> Result<i64, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    conn.query_row("PRAGMA data_version", [], |r| r.get(0))
+        .map_err(|e| e.to_string())
+}
+
+/// 插件与插件存储：这几条直接走命令分发层，界面与 CLI 同一套实现
+fn run_api(
+    state: &tauri::State<'_, AppState>,
+    name: &str,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let ctx = urbsafe_core::api::Ctx {
+        conn: &conn,
+        db_path: &state.db_path,
+        headless: false,
+    };
+    urbsafe_core::api::dispatch(&ctx, name, &args)
+}
+
+#[tauri::command(async)]
+fn plugin_list(state: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
+    run_api(&state, "plugin_list", serde_json::json!({}))
+}
+
+#[tauri::command(async)]
+fn plugin_data_get(
+    state: tauri::State<'_, AppState>,
+    plugin: String,
+    key: String,
+) -> Result<serde_json::Value, String> {
+    run_api(&state, "plugin_data_get", serde_json::json!({ "plugin": plugin, "key": key }))
+}
+
+#[tauri::command(async)]
+fn plugin_data_set(
+    state: tauri::State<'_, AppState>,
+    plugin: String,
+    key: String,
+    value: String,
+) -> Result<serde_json::Value, String> {
+    run_api(
+        &state,
+        "plugin_data_set",
+        serde_json::json!({ "plugin": plugin, "key": key, "value": value }),
+    )
+}
+
+#[tauri::command(async)]
+fn plugin_data_list(
+    state: tauri::State<'_, AppState>,
+    plugin: String,
+) -> Result<serde_json::Value, String> {
+    run_api(&state, "plugin_data_list", serde_json::json!({ "plugin": plugin }))
+}
+
+#[tauri::command(async)]
+fn plugin_data_delete(
+    state: tauri::State<'_, AppState>,
+    plugin: String,
+    key: String,
+) -> Result<serde_json::Value, String> {
+    run_api(&state, "plugin_data_delete", serde_json::json!({ "plugin": plugin, "key": key }))
+}
+
+/// 打开导出目录（界面上的「导出文件夹」按钮）：目录不存在就先建出来
+#[tauri::command(async)]
+fn open_exports_dir(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    /* 去抖（同一目录 1.5 秒只开一次）在 core 里，和 headless 共用一套 */
+    urbsafe_core::api::open_exports_dir(&state.db_path, false)
+}
+
+/* ============================ 知识库（只读） ============================ */
+
+/// 扫一遍 program 目录 `knowledge\`（或 `data\knowledge\`）里的 markdown。
+/// 只读文本，不落盘、不改库；插件 `kb-docs` 拿它渲染「知识合集」。
+#[tauri::command(async)]
+fn kb_scan(state: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
+    run_api(&state, "kb_scan", serde_json::json!({}))
+}
+
+/// 打开知识库文件夹（「知识合集」里的「打开文件夹」按钮）：目录不存在就先建
+#[tauri::command(async)]
+fn open_kb_dir(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    urbsafe_core::api::open_kb_dir(&state.db_path, false)
+}
+
+/* ============================ 基础数据 ============================ */
+
+#[tauri::command(async)]
+fn basic_data(state: tauri::State<'_, AppState>) -> Result<BasicData, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::current_basic(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn project_save(state: tauri::State<'_, AppState>, input: ProjectInput) -> Result<Project, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = basic::save_project(&conn, &input).map_err(|e| e.to_string())?;
+    // 新建的工程直接设为当前工程
+    repo::set_current_project(&conn, &project.id).map_err(|e| e.to_string())?;
+    Ok(project)
+}
+
+#[tauri::command(async)]
+fn project_list(state: tauri::State<'_, AppState>) -> Result<Vec<Project>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    repo::list_projects(&conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn project_select(state: tauri::State<'_, AppState>, id: String) -> Result<Project, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::select_project(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn project_archive(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    archived: bool,
+) -> Result<Project, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::archive_project(&conn, &id, archived).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn project_usage(state: tauri::State<'_, AppState>, id: String) -> Result<ProjectUsage, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::project_usage(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn project_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::delete_project(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn org_save(state: tauri::State<'_, AppState>, input: OrgInput) -> Result<Org, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::save_org(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn org_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::delete_org(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn org_structure(state: tauri::State<'_, AppState>, project_id: String) -> Result<OrgStructure, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    org_mod::structure(&conn, &project_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn org_dept_save(state: tauri::State<'_, AppState>, input: DeptInput) -> Result<Dept, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    org_mod::save_dept(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn org_dept_delete(state: tauri::State<'_, AppState>, id: String) -> Result<DeleteReport, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    org_mod::delete_dept(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn org_post_save(state: tauri::State<'_, AppState>, input: PostInput) -> Result<Post, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    org_mod::save_post(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn org_post_delete(state: tauri::State<'_, AppState>, id: String) -> Result<DeleteReport, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    org_mod::delete_post(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn person_save(state: tauri::State<'_, AppState>, input: PersonInput) -> Result<Person, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::save_person(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn person_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::delete_person(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn crew_save(state: tauri::State<'_, AppState>, input: CrewInput) -> Result<Crew, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::save_crew(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn crew_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::delete_crew(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn location_save(
+    state: tauri::State<'_, AppState>,
+    input: LocationInput,
+) -> Result<Location, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::save_location(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn location_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    basic::delete_location(&conn, &id).map_err(|e| e.to_string())
+}
+
+/* ==================== 基础数据导入 / 导出（给 agent 用） ==================== */
+
+/// 导出整库基础数据为 JSON 文本（前端可直接展示/复制）
+#[tauri::command(async)]
+fn basic_export(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    pack::export_json(&conn).map_err(|e| e.to_string())
+}
+
+/// 导出到数据目录 exports\basic-<时间>.json，返回文件路径
+#[tauri::command(async)]
+fn basic_export_file(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let (path, _json) =
+        cli::write_export(&conn, &state.db_path).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// 合并导入：按自然键 upsert，dryRun 只报计划不落库
+#[tauri::command(async)]
+fn basic_import(
+    state: tauri::State<'_, AppState>,
+    json: String,
+    dry_run: bool,
+) -> Result<ImportReport, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    pack::import_json(&conn, &json, dry_run).map_err(|e| e.to_string())
+}
+
+/// 从 Excel（.xlsx）导入人员 / 班组 / 参建单位：
+/// 工作簿读成 pack 的结构，再走与 JSON 导入完全相同的 upsert + 试运行 + 报告
+#[tauri::command(async)]
+fn basic_import_xlsx(
+    state: tauri::State<'_, AppState>,
+    bytes: Vec<u8>,
+    dry_run: bool,
+) -> Result<ImportReport, String> {
+    // 解析工作簿（CPU 活）先做完再拿锁，别让几百行 Excel 攥着连接
+    let (orgs, persons, crews) = xlsx::parse(&bytes).map_err(|e| e.to_string())?;
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    let pack = pack::BasicPack {
+        version: 1,
+        note: "Excel 导入".into(),
+        projects: vec![pack::ProjectPack {
+            code: project.code.clone(),
+            name: project.name.clone(),
+            orgs,
+            persons,
+            crews,
+            ..Default::default()
+        }],
+    };
+    let json = serde_json::to_string(&pack).map_err(|e| e.to_string())?;
+    pack::import_json(&conn, &json, dry_run).map_err(|e| e.to_string())
+}
+
+/// 写出 Excel 导入模板（三张表 + 填写说明），返回文件路径
+#[tauri::command(async)]
+fn basic_import_template(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let dir = pack::export_dir(&state.db_path, "基础数据");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败：{e}"))?;
+    let path = dir.join("基础数据导入模板.xlsx");
+    std::fs::write(&path, xlsx::template()).map_err(|e| format!("写模板失败：{e}"))?;
+    let shown = path.to_string_lossy().to_string();
+    Ok(shown.strip_prefix(r"\\?\").unwrap_or(&shown).to_string())
+}
+
+/// 把一段文本（CSV）落到 exports\<类别>\<文件名>：基础数据台账、项目通讯录用
+/// Excel 打开中文 CSV 要 BOM，这里统一补 UTF-8 BOM + CRLF
+#[tauri::command(async)]
+fn save_text_export(
+    state: tauri::State<'_, AppState>,
+    category: String,
+    file_name: String,
+    content: String,
+) -> Result<String, String> {
+    let dir = pack::export_dir(&state.db_path, &category);
+    let name = file_name
+        .replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "-")
+        .trim()
+        .to_string();
+    if name.is_empty() {
+        return Err("导出文件名是空的".into());
+    }
+    let path = dir.join(name);
+    let body = content.replace("\r\n", "\n").replace('\n', "\r\n");
+    let mut bytes = Vec::with_capacity(body.len() + 3);
+    bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    bytes.extend_from_slice(body.as_bytes());
+    std::fs::write(&path, bytes).map_err(|e| format!("写导出文件失败：{e}"))?;
+    let shown = path.to_string_lossy().to_string();
+    Ok(shown.strip_prefix(r"\\?\").unwrap_or(&shown).to_string())
+}
+
+/// 写一份二进制导出（插件生成的真 .docx 等），内容是 base64
+#[tauri::command(async)]
+fn save_binary_export(
+    state: tauri::State<'_, AppState>,
+    category: String,
+    file_name: String,
+    base64: String,
+) -> Result<String, String> {
+    run_api(
+        &state,
+        "save_binary_export",
+        serde_json::json!({ "category": category, "fileName": file_name, "base64": base64 }),
+    )
+    .map(|v| v.as_str().unwrap_or_default().to_string())
+}
+
+/// 把一份打印用 HTML 直接渲染成 PDF 落盘（Edge 无头打印，不弹打印窗口）
+#[tauri::command(async)]
+fn save_pdf_export(
+    state: tauri::State<'_, AppState>,
+    category: String,
+    file_name: String,
+    html: String,
+) -> Result<String, String> {
+    run_api(
+        &state,
+        "save_pdf_export",
+        serde_json::json!({ "category": category, "fileName": file_name, "html": html }),
+    )
+    .map(|v| v.as_str().unwrap_or_default().to_string())
+}
+
+/// 读界面设置（tool_state 键值）
+#[tauri::command(async)]
+fn ui_state_get(
+    state: tauri::State<'_, AppState>,
+    tool_id: String,
+    key: String,
+) -> Result<String, String> {
+    run_api(
+        &state,
+        "ui_state_get",
+        serde_json::json!({ "toolId": tool_id, "key": key }),
+    )
+    .map(|v| v.as_str().unwrap_or_default().to_string())
+}
+
+/// 写界面设置（tool_state 键值）
+#[tauri::command(async)]
+fn ui_state_set(
+    state: tauri::State<'_, AppState>,
+    tool_id: String,
+    key: String,
+    value: String,
+) -> Result<String, String> {
+    run_api(
+        &state,
+        "ui_state_set",
+        serde_json::json!({ "toolId": tool_id, "key": key, "value": value }),
+    )
+    .map(|v| v.as_str().unwrap_or_default().to_string())
+}
+
+/// 一张照片 / 签名换成 data URL（插件贴签名图用，避免插件自己拼自定义协议）
+#[tauri::command(async)]
+fn media_data_url(state: tauri::State<'_, AppState>, path: String) -> Result<String, String> {
+    run_api(&state, "media_data_url", serde_json::json!({ "path": path }))
+        .map(|v| v.as_str().unwrap_or_default().to_string())
+}
+
+/* ==================== 安全违约处罚单 ==================== */
+
+/// 打开工具时一次取全：抬头 / Logo、收款账户、班组、项目经理、检查人员、下一个编号、历史单据
+#[tauri::command(async)]
+fn penalty_bootstrap(
+    state: tauri::State<'_, AppState>,
+    today: String,
+) -> Result<PenaltyBootstrap, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    penalty::bootstrap(&conn, &project.id, &today).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn penalty_save(
+    state: tauri::State<'_, AppState>,
+    input: PenaltyInput,
+) -> Result<Penalty, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    penalty::save_penalty(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn penalty_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    penalty::delete_penalty(&conn, &id).map_err(|e| e.to_string())
+}
+
+/// 导出一张单子：kind = word / pdf，返回文件路径
+#[tauri::command(async)]
+fn penalty_export(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    kind: String,
+) -> Result<String, String> {
+    let (item, config, sigs) = {
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+        let item = penalty::find_penalty(&conn, &id).map_err(|e| e.to_string())?;
+        let config = penalty::get_config(&conn, &project.id).map_err(|e| e.to_string())?;
+        let sigs = repo::list_signatures(&conn, &project.id).map_err(|e| e.to_string())?;
+        (item, config, sigs)
+    };
+    let dir = pack::export_dir(&state.db_path, "违约处罚单");
+    let path = if kind == "pdf" {
+        penaltypdf::export_pdf_with(&item, &config.header, &config.logo, &dir, &sigs)?
+    } else {
+        penaltydoc::export_word_with(&item, &config.header, &config.logo, &dir, &sigs)?
+    };
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command(async)]
+fn penalty_account_save(
+    state: tauri::State<'_, AppState>,
+    input: PenaltyAccountInput,
+) -> Result<PenaltyAccount, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    penalty::save_account(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn penalty_account_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    penalty::delete_account(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn penalty_config_save(
+    state: tauri::State<'_, AppState>,
+    logo: String,
+    header: Option<String>,
+) -> Result<PenaltyConfig, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    // 没传 header 就沿用库里已存的，避免只改 Logo 时把抬头冲掉
+    let header = match header {
+        Some(h) => h,
+        None => penalty::get_config(&conn, &project.id)
+            .map_err(|e| e.to_string())?
+            .header,
+    };
+    penalty::save_config(
+        &conn,
+        &PenaltyConfig {
+            project_id: project.id,
+            logo,
+            header,
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
+/* ==================== 检查记录 ==================== */
+
+/// 打开工具时一次取全：工程名、单位/人员/部位候选、下一个编号、历史记录
+#[tauri::command(async)]
+fn inspect_bootstrap(
+    state: tauri::State<'_, AppState>,
+    today: String,
+) -> Result<InspectionBootstrap, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    inspect::bootstrap(&conn, &today).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn inspect_save(
+    state: tauri::State<'_, AppState>,
+    input: InspectionInput,
+) -> Result<Inspection, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    inspect::save_inspection(&conn, &input).map_err(|e| e.to_string())
+}
+
+/// 改检查日期后要按新日期重取编号（编号跟着日期走）
+#[tauri::command(async)]
+fn inspect_next_serial(state: tauri::State<'_, AppState>, date: String) -> Result<String, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    inspect::serial_for_date(&conn, &date).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn inspect_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    inspect::delete_inspection(&conn, &id).map_err(|e| e.to_string())
+}
+
+/// 导出三张表之一：kind = record / notice / reply，format = word / pdf
+#[tauri::command(async)]
+fn inspect_export(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    kind: String,
+    format: Option<String>,
+) -> Result<String, String> {
+    let (item, sigs) = {
+        let conn = state.conn.lock().map_err(|e| e.to_string())?;
+        let item = inspect::find_inspection(&conn, &id).map_err(|e| e.to_string())?;
+        // 签字位上如果签的人存了电子签名，就直接贴图；没存就留手写下划线
+        let sigs = repo::list_signatures(&conn, &item.project_id).map_err(|e| e.to_string())?;
+        (item, sigs)
+    };
+    let dir = pack::export_dir(&state.db_path, "检查记录");
+    let path = if format.as_deref() == Some("pdf") {
+        inspectpdf::export(&item, &kind, &dir, &sigs)?
+    } else {
+        inspectdoc::export(&item, &kind, &dir, &sigs)?
+    };
+    Ok(path.to_string_lossy().to_string())
+}
+
+/* ============================ 隐患台账 ============================ */
+
+/// 台账全量：一条隐患一行，前端自己筛
+#[tauri::command(async)]
+fn hazard_ledger(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<HazardLedgerRow>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    ledger::list(&conn, &project.id).map_err(|e| e.to_string())
+}
+
+/// 点上一条隐患的整改状态（未整改 / 已整改 / 已复核）
+#[tauri::command(async)]
+fn hazard_review(
+    state: tauri::State<'_, AppState>,
+    input: HazardReviewInput,
+) -> Result<HazardLedgerRow, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    ledger::review(&conn, &input).map_err(|e| e.to_string())
+}
+
+/// 把安全日志里某一条隐患转进台账（重复点不会多出一行）
+#[tauri::command(async)]
+fn log_hazard_promote(
+    state: tauri::State<'_, AppState>,
+    input: LogHazardPromoteInput,
+) -> Result<HazardLedgerRow, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    ledger::promote(&conn, &input).map_err(|e| e.to_string())
+}
+
+/* ============================ 危大工程台账（基础数据） ============================ */
+
+/// 台账全量：8 类判据 + 自建分部分项 + 已录条目 + 统计，一次拉给前端
+#[tauri::command(async)]
+fn hw_bootstrap(state: tauri::State<'_, AppState>) -> Result<HazardWorkBootstrap, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    hazardwork::bootstrap(&conn, &project.id).map_err(|e| e.to_string())
+}
+
+/// 保存一条：等级由后端按判据算，前端只送参数
+#[tauri::command(async)]
+fn hw_save(
+    state: tauri::State<'_, AppState>,
+    input: HazardWorkInput,
+) -> Result<HazardWorkEntry, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    hazardwork::save(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn hw_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    hazardwork::delete(&conn, &id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn hw_def_save(
+    state: tauri::State<'_, AppState>,
+    input: HazardWorkDefInput,
+) -> Result<HazardWorkDef, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    hazardwork::save_def(&conn, &input).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn hw_def_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    hazardwork::delete_def(&conn, &id).map_err(|e| e.to_string())
+}
+
+/// 判定试算：改参数即时出结论，不写库
+#[tauri::command(async)]
+fn hw_preview(
+    state: tauri::State<'_, AppState>,
+    code: String,
+    params: std::collections::BTreeMap<String, f64>,
+) -> Result<Verdict, String> {
+    let _ = &state;
+    hazardwork::preview(&code, params).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn hw_import_xlsx(
+    state: tauri::State<'_, AppState>,
+    bytes: Vec<u8>,
+    dry_run: bool,
+) -> Result<hazardwork::ImportReport, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    hazardwork::import_xlsx(&conn, &project.id, &bytes, dry_run).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn hw_import_template(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let dir = pack::export_dir(&state.db_path, "危大工程台账");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建导出目录失败：{e}"))?;
+    let path = dir.join("危大工程台账-导入模板.xlsx");
+    std::fs::write(&path, hazardwork::import_template()).map_err(|e| format!("写模板失败：{e}"))?;
+    let shown = path.to_string_lossy().to_string();
+    Ok(shown.strip_prefix(r"\\?\").unwrap_or(&shown).to_string())
+}
+
+/// 各类工具统一的一套默认值：签字人、可受检单位、管理人员候选、部位
+#[tauri::command(async)]
+fn seed_defaults(state: tauri::State<'_, AppState>) -> Result<SeedDefaults, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    defaults::seed(&conn, &project.id).map_err(|e| e.to_string())
+}
+
+/* ============================ 数据备份 / 恢复 ============================ */
+
+/// 备份页的初始信息
+#[tauri::command(async)]
+fn backup_info(state: tauri::State<'_, AppState>) -> Result<BackupInfo, String> {
+    let (photo_bytes, photo_count) = backup::photos_size(&state.db_path);
+    let (media_bytes, media_count) = backup::media_store_size(&state.db_path);
+    let shown = state.db_path.to_string_lossy().to_string();
+    Ok(BackupInfo {
+        db_path: shown.strip_prefix(r"\\?\").unwrap_or(&shown).to_string(),
+        db_bytes: backup::file_len(&state.db_path),
+        photo_bytes,
+        photo_count,
+        media_bytes,
+        media_count,
+        backups: backup::list(&state.db_path),
+    })
+}
+
+/// 手动备份一次。stamp 是界面给的本地时间 `YYYYMMDD-HHMMSS`
+#[tauri::command(async)]
+fn backup_create(
+    state: tauri::State<'_, AppState>,
+    stamp: String,
+) -> Result<backup::BackupEntry, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    backup::create(&conn, &state.db_path, &stamp, "").map_err(|e| e.to_string())
+}
+
+/// 每日首次启动的自动备份：`date` 是界面给的本地日期 `YYYYMMDD`，
+/// 当天已经备过就返回 None（不重复备份）
+#[tauri::command(async)]
+fn backup_daily(
+    state: tauri::State<'_, AppState>,
+    date: String,
+) -> Result<Option<backup::BackupEntry>, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    backup::create_daily(&conn, &state.db_path, &date).map_err(|e| e.to_string())
+}
+
+/// 选一份备份恢复：只把文件准备好，重启后生效（正在用的库没法热替换）
+#[tauri::command(async)]
+fn backup_restore(state: tauri::State<'_, AppState>, name: String) -> Result<(), String> {
+    backup::prepare_restore(&state.db_path, &name).map_err(|e| e.to_string())
+}
+
+/// 打开备份文件夹
+#[tauri::command(async)]
+fn backup_open_dir(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let dir = backup::dir(&state.db_path);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建备份目录失败：{e}"))?;
+    let shown = dir.to_string_lossy().to_string();
+    let shown = shown.strip_prefix(r"\\?\").unwrap_or(&shown).to_string();
+    Command::new("explorer.exe")
+        .arg(&shown)
+        .spawn()
+        .map_err(|e| format!("打开备份目录失败：{e}"))?;
+    Ok(shown)
+}
+
+/// 另存完整副本（库 + 照片）到「文档\UrbanSafe备份\UrbanSafe-<stamp>」，
+/// 用于换电脑或拷 U 盘——backups\ 和库同盘，防不了整块硬盘坏掉。
+#[tauri::command(async)]
+fn backup_export_home(state: tauri::State<'_, AppState>, stamp: String) -> Result<String, String> {
+    let home = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .map_err(|_| "读不到用户目录，无法另存".to_string())?;
+    let root = PathBuf::from(home).join("Documents").join("UrbanSafe备份");
+    std::fs::create_dir_all(&root).map_err(|e| format!("创建目录失败：{e}"))?;
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let target = backup::export_copy(&state.db_path, &conn, &root, &stamp)
+        .map_err(|e| e.to_string())?;
+    let shown = target.to_string_lossy().to_string();
+    let shown = shown.strip_prefix(r"\\?\").unwrap_or(&shown).to_string();
+    Ok(shown)
+}
+
+/// 压缩数据库（VACUUM），返回回收的字节数
+#[tauri::command(async)]
+fn data_vacuum(state: tauri::State<'_, AppState>) -> Result<u64, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    backup::vacuum(&conn, &state.db_path).map_err(|e| e.to_string())
+}
+
+/// 重启程序：恢复备份之后用，回到干净的启动流程
+#[tauri::command(async)]
+fn app_restart(app: tauri::AppHandle) {
+    app.restart();
+}
+
+/* ============================ 照片协议 ============================ */
+
+/// 图片里的百分号编码（`photos%2Fp123.jpg` → `photos/p123.jpg`）
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(v) = u8::from_str_radix(hex, 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn mime_of(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("bmp") => "image/bmp",
+        _ => "image/jpeg",
+    }
+}
+
+/// 前端 `<img src="http://urbsafe.localhost/photos/xxx.jpg">` 走这里，
+/// 只服务 `data\photos\` 下的文件，别的路径一律 404。
+fn serve_photo(request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    let not_found = || {
+        tauri::http::Response::builder()
+            .status(404)
+            .body(Vec::new())
+            .unwrap()
+    };
+    let decoded = percent_decode(request.uri().path());
+    let Some(path) = media::resolve(decoded.trim_start_matches('/')) else {
+        return not_found();
+    };
+    match std::fs::read(&path) {
+        Ok(bytes) => tauri::http::Response::builder()
+            .status(200)
+            .header("Content-Type", mime_of(&path))
+            .header("Cache-Control", "private, max-age=31536000, immutable")
+            .body(bytes)
+            .unwrap(),
+        Err(_) => not_found(),
+    }
+}
+
+/// 插件资源（`plugin://localhost/<id>/main.js`）的 MIME。插件是网页资源，不只是图片。
+fn asset_mime(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("js") | Some("mjs") => "text/javascript; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("json") => "application/json; charset=utf-8",
+        Some("html") => "text/html; charset=utf-8",
+        Some("svg") => "image/svg+xml",
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("bmp") => "image/bmp",
+        Some("ico") => "image/x-icon",
+        Some("woff2") => "font/woff2",
+        Some("woff") => "font/woff",
+        Some("ttf") => "font/ttf",
+        Some("txt") | Some("md") => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// 插件资源：只服务 `plugins\<id>\` 里的文件，路径穿越一律 404（校验在 core::plugin）
+fn serve_plugin(request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    let not_found = || {
+        tauri::http::Response::builder()
+            .status(404)
+            .body(Vec::new())
+            .unwrap()
+    };
+    let decoded = percent_decode(request.uri().path());
+    let Some(path) = urbsafe_core::plugin::resolve(&decoded) else {
+        return not_found();
+    };
+    match std::fs::read(&path) {
+        Ok(bytes) => tauri::http::Response::builder()
+            .status(200)
+            .header("Content-Type", asset_mime(&path))
+            // 插件升级时文件名可能不变，别让 WebView 拿旧缓存跑新代码
+            .header("Cache-Control", "no-cache")
+            .body(bytes)
+            .unwrap(),
+        Err(_) => not_found(),
+    }
+}
+
+/// 库打不开（多半是完整性检查没过）时的自愈：把坏库改名留证据，
+/// 再用最新一份能通过校验的备份顶上；没有可用备份就留空库，让程序能起来。
+fn recover_database(path: &std::path::Path, why: &str) -> String {
+    let stamp = urbsafe_core::now_ms();
+    let broken = path.with_file_name(format!("urbsafe.corrupt-{stamp}.db"));
+    let _ = std::fs::rename(path, &broken);
+    for suffix in ["-wal", "-shm"] {
+        let extra = PathBuf::from(format!("{}{suffix}", path.display()));
+        let _ = std::fs::remove_file(extra);
+    }
+    match backup::restore_latest_in_place(path) {
+        Ok(Some(name)) => format!(
+            "数据库打不开（{why}）。原文件已留底为 {}，已用备份 {name} 恢复，请复核最近几条记录。",
+            broken.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
+        ),
+        Ok(None) => format!(
+            "数据库打不开（{why}）。原文件已留底为 {}，但没有可用备份，已新建空库。",
+            broken.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
+        ),
+        Err(e) => format!("数据库打不开（{why}），从备份恢复也失败：{e}"),
+    }
+}
+
+/// 单实例：同一台机器只允许一个界面进程占着数据目录。
+/// 两个实例各持一个连接，会各备一份每日备份、还能互相覆盖同一行数据，
+/// 所以第二个实例把已有窗口唤到前台就退出。
+#[cfg(windows)]
+mod single_instance {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use windows_sys::Win32::Foundation::{
+        GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, TRUE,
+    };
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextW, IsWindowVisible, MessageBoxW, SetForegroundWindow, ShowWindow,
+        MB_ICONINFORMATION, MB_OK, SW_RESTORE,
+    };
+    use windows_sys::core::BOOL;
+
+    static mut MUTEX: isize = 0;
+    static FOUND: AtomicBool = AtomicBool::new(false);
+
+    /// 抢到锁返回 true；已有实例返回 false。Win32 出错时放行——宁可少一层保护，也别打不开。
+    pub fn acquire() -> bool {
+        let name: Vec<u16> = "Local\\UrbanSafe.Desktop.SingleInstance\0"
+            .encode_utf16()
+            .collect();
+        unsafe {
+            let h = CreateMutexW(std::ptr::null(), TRUE, name.as_ptr());
+            if h.is_null() {
+                return true;
+            }
+            MUTEX = h as isize;
+            GetLastError() != ERROR_ALREADY_EXISTS
+        }
+    }
+
+    /// 把已经在跑的窗口还原并上前台；找不到窗口就弹一句提示（不能什么都不发生）
+    pub fn wake_existing() {
+        unsafe {
+            EnumWindows(Some(visit), 0);
+        }
+        if !FOUND.load(Ordering::Relaxed) {
+            let text: Vec<u16> = "UrbanSafe 已经在运行（窗口可能在任务栏里）。\0"
+                .encode_utf16()
+                .collect();
+            let cap: Vec<u16> = "UrbanSafe\0".encode_utf16().collect();
+            unsafe {
+                MessageBoxW(
+                    std::ptr::null_mut(),
+                    text.as_ptr(),
+                    cap.as_ptr(),
+                    MB_OK | MB_ICONINFORMATION,
+                );
+            }
+        }
+    }
+
+    unsafe extern "system" fn visit(hwnd: HWND, _param: LPARAM) -> BOOL {
+        if IsWindowVisible(hwnd) == 0 {
+            return TRUE;
+        }
+        let mut buf = [0u16; 200];
+        let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+        if n <= 0 {
+            return TRUE;
+        }
+        // 标题被界面改成了「UrbanSafe · 安全日志」，所以按前缀认
+        if !String::from_utf16_lossy(&buf[..n as usize]).starts_with("UrbanSafe") {
+            return TRUE;
+        }
+        ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+        FOUND.store(true, Ordering::Relaxed);
+        0
+    }
+}
+
+fn main() {
+    #[cfg(windows)]
+    {
+        // WebView2 的缓存目录（EBWebView）默认跟着数据目录落在 data\ 里，几十上百 MB、
+        // 随使用膨胀：手动备份 data 会白白多带一份，误删还会白屏。
+        // 挪到 %LOCALAPPDATA%\UrbanSafe\webview2 —— 那里才该放缓存，删了也只是界面偏好回默认。
+        // 外部已经指定（调试时想隔离一份干净的会话）就不覆盖。
+        if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
+            if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+                let dir = std::path::PathBuf::from(base).join("UrbanSafe").join("webview2");
+                std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir);
+            }
+        }
+        if !single_instance::acquire() {
+            single_instance::wake_existing();
+            return;
+        }
+    }
+
+    tauri::Builder::default()
+        .register_uri_scheme_protocol("urbsafe", |_ctx, request| serve_photo(request))
+        .register_uri_scheme_protocol("plugin", |_ctx, request| serve_plugin(request))
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            let path = dir.join("urbsafe.db");
+            // 照片目录跟着库走，必须在 open 之前绑好（v11 迁移要把存量图搬进去）
+            media::init(&path);
+            // 插件目录也按数据目录定位：exe\plugins\ 与 data\plugins\ 都会扫
+            urbsafe_core::plugin::init(&path);
+            // 系统临时目录里单测留下的库副本（urbsafe-bak-*，一份 5～6 MB）后台清掉
+            std::thread::spawn(|| backup::prune_temp_artifacts());
+            // 上次在界面上点了「恢复备份」的话，这里先完成替换
+            let mut notice: Option<String> = match backup::apply_pending(&path) {
+                Ok(Some(_)) => Some("已按上次的选择恢复备份，原库留在 backups\\ 里。".to_string()),
+                Ok(None) => None,
+                Err(e) => Some(format!("恢复备份失败：{e}")),
+            };
+            // 库比程序新（同时装了两个便携版、用旧版打开了新版升级过的库）：
+            // 直接说清楚，别让它落进「升级失败」的兜底文案里被当成坏库。
+            if let Some(v) = urbsafe_core::read_version(&path) {
+                if v > urbsafe_core::LATEST_VERSION {
+                    return Err(format!(
+                        "这个数据库是更新版本的程序建的（库 v{v}，本程序只支持到 v{}）。\n\
+                         请用最新的 UrbanSafe 打开这个程序目录；用旧版继续写会把数据写坏。",
+                        urbsafe_core::LATEST_VERSION
+                    )
+                    .into());
+                }
+            }
+            let conn = match urbsafe_core::open(&path) {
+                Ok(c) => c,
+                Err(e) => {
+                    // 只有「库真的读不出来」才走换库自愈。若 quick_check 通过，
+                    // 说明是这个版本自己出错（迁移 / 建表），换库只会把好库顶掉。
+                    if urbsafe_core::db_healthy(&path) {
+                        return Err(format!(
+                            "数据库升级失败：{e}。数据未改动，升级前的库留在 data\\backups 里，\
+                             把这个错误发给开发者即可。"
+                        )
+                        .into());
+                    }
+                    let msg = recover_database(&path, &e.to_string());
+                    notice = Some(match notice {
+                        Some(prev) => format!("{prev} {msg}"),
+                        None => msg,
+                    });
+                    urbsafe_core::open(&path)?
+                }
+            };
+            // 删记录、换图之后留下的孤儿照片，趁启动时清掉
+            let _ = media::gc(&conn);
+            app.manage(AppState {
+                conn: Mutex::new(conn),
+                db_path: path,
+                notice: Mutex::new(notice),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            bootstrap,
+            dashboard_stats,
+            safety_log_list,
+            safety_log_save,
+            safety_log_delete,
+            safety_log_export,
+            signature_list,
+            signature_save,
+            signature_delete,
+            reveal_file,
+            open_url,
+            open_exports_dir,
+            kb_scan,
+            open_kb_dir,
+            db_path,
+            db_stamp,
+            db_version,
+            plugin_list,
+            plugin_data_get,
+            plugin_data_set,
+            plugin_data_list,
+            plugin_data_delete,
+            basic_data,
+            project_save,
+            project_list,
+            project_select,
+            project_archive,
+            project_usage,
+            project_delete,
+            org_save,
+            org_delete,
+            org_structure,
+            org_dept_save,
+            org_dept_delete,
+            org_post_save,
+            org_post_delete,
+            person_save,
+            person_delete,
+            crew_save,
+            crew_delete,
+            location_save,
+            location_delete,
+            basic_export,
+            basic_export_file,
+            save_text_export,
+            save_binary_export,
+        ui_state_get,
+        ui_state_set,
+            save_pdf_export,
+            media_data_url,
+            basic_import,
+            basic_import_xlsx,
+            basic_import_template,
+            penalty_bootstrap,
+            penalty_save,
+            penalty_delete,
+            penalty_export,
+            penalty_account_save,
+            penalty_account_delete,
+            penalty_config_save,
+            inspect_bootstrap,
+            inspect_save,
+            inspect_next_serial,
+            inspect_delete,
+            inspect_export,
+            hazard_ledger,
+            hazard_review,
+            log_hazard_promote,
+            hw_bootstrap,
+            hw_save,
+            hw_delete,
+            hw_def_save,
+            hw_def_delete,
+            hw_preview,
+            hw_import_xlsx,
+            hw_import_template,
+            seed_defaults,
+            backup_info,
+            backup_create,
+            backup_daily,
+            backup_restore,
+            backup_open_dir,
+            backup_export_home,
+            data_vacuum,
+            app_restart
+        ])
+        .run(tauri::generate_context!())
+        .expect("UrbanSafe 启动失败");
+}

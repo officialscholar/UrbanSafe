@@ -1,0 +1,13 @@
+{
+  "id": "kb-docs",
+  "name": "知识合集",
+  "group": "工作台",
+  "icon": "☰",
+  "description": "把 knowledge 文件夹里的 markdown 当资料架读，支持搜索与复制。",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "style": "style.css",
+  "order": 5,
+  "api": 1,
+  "allow": ["kbScan", "openKnowledgeDir"]
+}

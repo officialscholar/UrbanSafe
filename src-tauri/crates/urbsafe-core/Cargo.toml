@@ -1,0 +1,11 @@
+[package]
+name = "urbsafe-core"
+version = "0.1.0"
+description = "UrbanSafe 数据底座：SQLite 连接、迁移、通用实体与仓储"
+edition = "2021"
+
+[dependencies]
+calamine = { version = "0.40.0", default-features = false, features = ["dates"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

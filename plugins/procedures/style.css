@@ -1,0 +1,400 @@
+/* 操作规程（插件）—— 颜色、字号、间距全部取宿主变量，深浅色自动跟着换 */
+
+/* 一屏装下：工具条 + 内容卡 / 文书要素卡（两卡等高、右缘对齐） */
+.proc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: calc(100vh - 176px);
+  min-height: 520px;
+}
+
+/* ---- 工具条：目录改成下拉，导出收进一个菜单 ---- */
+.proc-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.proc-select { flex: 0 1 380px; min-width: 240px; }
+/* 目录用自绘触发器替原生 select：WebView2 里 appearance:none 的 select 顶边会多画一条灰杠 */
+.proc-dir {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-subhead);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  cursor: pointer;
+  background: var(--bg-primary);
+}
+.proc-dir:hover { background: var(--bg-secondary); }
+.proc-dir:focus-visible { border-color: var(--system-blue); box-shadow: var(--shadow-focus); }
+.proc-dir-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proc-dir-text.is-empty { color: var(--label-tertiary); font-weight: var(--font-weight-regular); }
+.proc-dir-chev { flex: 0 0 auto; display: inline-flex; width: 14px; height: 14px; color: var(--label-tertiary); }
+.proc-dir-chev svg { width: 14px; height: 14px; }
+.proc-search { flex: 0 1 240px; height: 44px; }
+
+/* 编辑态：工种 / 设备 用分段控件，不再用原生 select */
+.proc-seg {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--fill-quaternary, var(--bg-secondary));
+  border-radius: var(--radius-input);
+}
+.proc-seg button {
+  height: 40px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: calc(var(--radius-input) - 2px);
+  background: transparent;
+  color: var(--label-secondary);
+  font-size: var(--text-subhead);
+  font-family: inherit;
+  cursor: pointer;
+}
+.proc-seg button.is-on {
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font-weight: var(--font-weight-medium);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.12));
+}
+.proc-count {
+  font-size: var(--text-footnote);
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.proc-bar [data-act='new'] { height: 36px; }
+
+.proc-menu-wrap { position: relative; margin-left: auto; }
+.proc-menu-wrap .btn.is-busy { opacity: 0.6; pointer-events: none; }
+.proc-caret { font-size: 10px; opacity: 0.8; margin-left: 2px; }
+.proc-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 248px;
+  padding: var(--space-1);
+  background: var(--bg-elevated, var(--bg-tertiary));
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.16));
+}
+.proc-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--label-primary);
+  font-size: var(--text-subhead);
+  text-align: left;
+  cursor: pointer;
+}
+.proc-menu button:hover { background: var(--fill-quaternary); }
+.proc-menu button:focus-visible { outline: 2px solid var(--system-blue); outline-offset: -2px; }
+.proc-menu button em {
+  font-style: normal;
+  font-size: var(--text-caption2);
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.proc-menu-sep { height: 1px; margin: var(--space-1) var(--space-2); background: var(--separator); }
+
+/* 导出回执做成浮层 toast，不挤占卡片高度（原来插在流里会把两卡往上顶） */
+.proc { position: relative; }
+.proc-msg {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-4);
+  transform: translateX(-50%);
+  max-width: min(720px, calc(100% - 48px));
+  z-index: 30;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-elevated, var(--bg-primary));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--separator);
+  font-size: var(--text-footnote);
+  color: var(--label-secondary);
+  word-break: break-all;
+  pointer-events: none;
+}
+.proc-msg.is-error { color: var(--system-red); background: var(--system-red-soft, var(--fill-quaternary)); }
+
+/* ---- 两张卡：内容占主，文书要素在右，等高等右缘 ---- */
+.proc-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 312px;
+  gap: var(--space-4);
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
+}
+@media (max-width: 1080px) {
+  .proc-main { grid-template-columns: 1fr; }
+  .proc { height: auto; }
+}
+
+.proc-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.proc-content .card-head { flex: none; }
+.proc-head-acts { margin-left: auto; display: flex; gap: var(--space-1); }
+
+.proc-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: var(--space-1) calc(var(--space-2) * -1) 0;
+  padding: 0 var(--space-2) var(--space-4);
+  scrollbar-gutter: stable;
+}
+
+/* ---- 正文编号：一、→ 1、→（1）→ a) ---- */
+.proc-sec { margin-top: var(--space-5); }
+.proc-sec:first-child { margin-top: 0; }
+.proc-sec-title {
+  display: flex;
+  gap: var(--space-1);
+  font-size: var(--text-subhead);
+  font-weight: var(--font-weight-semibold);
+  color: var(--label-primary);
+  margin-bottom: var(--space-2);
+}
+.proc-sec-no { font-variant-numeric: tabular-nums; }
+.proc-clause {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--separator);
+  font-size: var(--text-body);
+  line-height: var(--line-height-relaxed);
+}
+.proc-clause:last-child { border-bottom: 0; }
+.proc-clause-no {
+  font-size: var(--text-footnote);
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-top: 3px;
+  user-select: all;
+}
+.proc-clause-body p { margin: 0; }
+.proc-clause-body p + p { margin-top: var(--space-1); }
+.proc-sub-no {
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+.proc-num { padding-left: var(--space-2); }
+.proc-deep { padding-left: var(--space-6); color: var(--label-secondary); }
+.proc-clause table,
+.proc-tb {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--space-2) 0;
+  font-size: var(--text-footnote);
+}
+.proc-tb td {
+  border: 1px solid var(--separator-opaque);
+  padding: var(--space-1) var(--space-2);
+  text-align: center;
+  vertical-align: middle;
+}
+.proc-tb tr:first-child td {
+  font-weight: var(--font-weight-medium);
+  background: var(--fill-quaternary);
+}
+
+/* ---- 文书要素卡 ---- */
+.proc-meta { display: flex; flex-direction: column; min-height: 0; }
+.proc-meta .card-head { flex: none; }
+/* 七个字段会超出卡片高度，字段区自己滚，提示行钉在底部 */
+.proc-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin-right: calc(var(--space-1) * -1);
+  padding-right: var(--space-1);
+  scrollbar-gutter: stable;
+}
+.proc-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.proc-field > span {
+  font-size: var(--text-caption1);
+  color: var(--label-secondary);
+  font-weight: var(--font-weight-medium);
+}
+.proc-field .input { width: 100%; height: 44px; }
+.proc-meta .proc-hint-line { margin-top: var(--space-3); padding-top: var(--space-3); flex: none; }
+
+/* 输入 + 小方按钮同一行 */
+.proc-inline { display: flex; align-items: center; gap: var(--space-1); }
+.proc-inline .input { flex: 1; min-width: 0; }
+.proc-mini,
+.proc-flag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--separator-opaque);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--label-secondary);
+  font-size: var(--text-subhead);
+  cursor: pointer;
+  transition: background 160ms var(--ease-out, ease-out), color 160ms var(--ease-out, ease-out);
+}
+.proc-mini svg,
+.proc-flag svg { width: 16px; height: 16px; display: block; }
+.proc-mini:hover,
+.proc-flag:hover { background: var(--fill-quaternary); color: var(--label-primary); }
+.proc-mini:focus-visible,
+.proc-flag:focus-visible { outline: 2px solid var(--system-blue); outline-offset: -2px; }
+.proc-flag.is-on {
+  background: var(--system-blue);
+  border-color: var(--system-blue);
+  color: #fff;
+}
+.proc-flag:disabled { opacity: 0.4; cursor: default; }
+.proc-flag:disabled:hover { background: var(--bg-secondary); color: var(--label-secondary); }
+
+.proc-tip {
+  margin: 0;
+  font-size: var(--text-caption2);
+  color: var(--label-tertiary);
+  line-height: var(--line-height-relaxed);
+}
+.proc-tip b { color: var(--label-secondary); font-variant-numeric: tabular-nums; }
+.proc-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--system-blue);
+  font-size: inherit;
+  cursor: pointer;
+}
+.proc-link:hover { text-decoration: underline; }
+
+/* 自绘下拉浮层（不用原生 datalist） */
+.proc-pick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  min-width: 200px;
+  max-width: none;
+  padding: var(--space-1);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--separator-opaque);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.16));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* display:flex 会盖掉 [hidden] 的 UA 规则——不写这条，浮层收起时会在工具条左上角留一条灰杠 */
+.proc-pick[hidden] { display: none; }
+.proc-pick-in { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.proc-pick-q-wrap { padding: var(--space-1) var(--space-1) 0; }
+.proc-pick-q {
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--separator-opaque);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font-size: var(--text-footnote);
+  font-family: inherit;
+}
+.proc-pick-q:focus { outline: 2px solid var(--system-blue); outline-offset: -2px; }
+.proc-pick-note {
+  padding: var(--space-1) var(--space-3) 2px;
+  font-size: var(--text-caption2);
+  color: var(--label-tertiary);
+}
+.proc-pick-empty {
+  margin: 0;
+  padding: var(--space-3);
+  text-align: center;
+  font-size: var(--text-footnote);
+  color: var(--label-tertiary);
+}
+.proc-pick-group {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) 2px;
+  font-size: var(--text-caption2, 11px);
+  font-weight: var(--font-weight-medium);
+  color: var(--label-tertiary);
+  letter-spacing: 0.02em;
+}
+.proc-pick-in button.is-cur { background: var(--fill-quaternary); }
+.proc-pick-in button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--label-primary);
+  font-size: var(--text-subhead);
+  text-align: left;
+  cursor: pointer;
+}
+.proc-pick-in button:hover { background: var(--fill-quaternary); }
+.proc-pick-in button:focus-visible { outline: 2px solid var(--system-blue); outline-offset: -2px; }
+.proc-pick-in em {
+  font-style: normal;
+  flex: none;
+  font-size: var(--text-caption2);
+  color: var(--label-tertiary);
+}
+
+/* ---- 自建条目编辑 ---- */
+.proc-body.is-editor { display: flex; flex-direction: column; }
+.proc-body.is-editor .proc-editor { flex: 1; min-height: 0; }
+.proc-editor { display: flex; flex-direction: column; gap: var(--space-4); }
+.proc-editor > .proc-field:last-of-type { flex: 1; min-height: 0; }
+.proc-editor .textarea { min-height: 260px; flex: 1; font-family: inherit; }
+.proc-editor-row { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+.proc-editor-row > .proc-field { flex: 1 1 220px; }
+.proc-editor-acts { display: flex; gap: var(--space-2); }
+.proc-hint-line {
+  font-size: var(--text-caption1);
+  color: var(--label-tertiary);
+  line-height: var(--line-height-relaxed);
+}
+
+.proc-loading { padding: var(--space-8) 0; text-align: center; color: var(--label-secondary); }

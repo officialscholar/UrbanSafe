@@ -1,0 +1,11 @@
+# Windows GNU 工具链的两个已知噪声，都在这里统一关掉
+#
+# 1) linker_messages：GNU 目标下 rustc 会自动给 exe 嵌一份 RT_MANIFEST（ID 1），
+#    tauri-build 也写一份 ID 1 的清单，ld 合并 .rsrc 时报
+#    ".rsrc merge failure: multiple non-default manifests"。
+#    rustc 那份没有开关、去不掉；项目已把两份清单都做成「包含 Common-Controls v6」，
+#    谁被保留都能正常启动（详见 src-tauri/windows/app.manifest 注释）。
+#    这条 lint 关掉，避免每次构建都刷一条已经知道原因、且不影响结果的告警。
+#    迁到 MSVC 工具链后可以整段删除。
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-A", "linker_messages"]

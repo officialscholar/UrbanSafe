@@ -1,0 +1,333 @@
+/* 资料清单（插件）—— 颜色、字号、间距全部取宿主变量，深浅色自动跟着换
+   与「操作规程」插件同一套工具栏 / 卡片语言：一条工具栏 + 一张卡，别无他物。 */
+
+.dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: calc(100vh - 176px);
+  min-height: 520px;
+}
+
+/* ---- 工具栏：类别下拉 + 搜索 + 计数 ---- */
+.dl-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.dl-select { position: relative; flex: 0 1 360px; min-width: 220px; }
+
+/* 自绘触发器，不用原生 select：WebView2 里带 appearance:none 的 select 顶边会多一条灰杠 */
+.dl-dir {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-subhead);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  cursor: pointer;
+  background: var(--bg-primary);
+}
+.dl-dir:hover { background: var(--bg-secondary); }
+.dl-dir:focus-visible { border-color: var(--system-blue); box-shadow: var(--shadow-focus); }
+.dl-dir-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dl-dir-chev { flex: 0 0 auto; display: inline-flex; width: 14px; height: 14px; color: var(--label-tertiary); }
+.dl-dir-chev svg { width: 14px; height: 14px; }
+
+.dl-search { flex: 0 1 280px; height: 44px; min-width: 200px; }
+
+/* 完成情况筛选：和类别下拉同规格，只是窄一档 */
+.dl-select-st { flex: 0 0 176px; min-width: 150px; }
+.dl-pick.dl-pick-st { width: 248px; max-width: min(248px, 92vw); }
+
+/* 状态圆点：颜色走 --dl-c，浅色 / 深色都由宿主系统色决定，文字仍取正文色 */
+.dl-dot {
+  flex: 0 0 auto;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dl-c, var(--system-gray));
+}
+.dl-dot[hidden] { display: none; }
+.dl-dot-all { background: var(--label-tertiary); }
+:is(.dl-dot, .dl-pill).is-todo { --dl-c: var(--system-gray); }
+:is(.dl-dot, .dl-pill).is-done { --dl-c: var(--system-green); }
+:is(.dl-dot, .dl-pill).is-day { --dl-c: var(--system-blue); }
+:is(.dl-dot, .dl-pill).is-week { --dl-c: var(--system-indigo); }
+:is(.dl-dot, .dl-pill).is-month { --dl-c: var(--system-orange); }
+:is(.dl-dot, .dl-pill).is-quarter { --dl-c: var(--system-mint); }
+:is(.dl-dot, .dl-pill).is-half { --dl-c: var(--system-purple); }
+:is(.dl-dot, .dl-pill).is-year { --dl-c: var(--system-pink); }
+
+/* 完成情况胶囊：极淡底 + 状态圆点，点开自绘面板 */
+.dl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill-quaternary);
+  background: color-mix(in srgb, var(--dl-c) 22%, transparent);
+  color: var(--label-primary);
+  font-size: var(--text-caption1);
+  font-weight: var(--font-weight-medium);
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dl-pill span { overflow: hidden; text-overflow: ellipsis; }
+.dl-pill:hover { background: color-mix(in srgb, var(--dl-c) 24%, transparent); }
+.dl-pill:active { transform: scale(0.98); }
+.dl-pill:focus-visible { outline: 2px solid var(--system-blue); outline-offset: 1px; }
+
+/* 单元格里的状态面板（portal 到 body，fixed 定位，不能被 .dl-body 的 overflow 裁掉） */
+.dl-stpick {
+  position: fixed;
+  z-index: 3000;
+  width: 192px;
+  padding: var(--space-1);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--separator-opaque);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.16));
+}
+.dl-stpick[hidden] { display: none; }
+.dl-sp-in button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 34px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--label-primary);
+  font-size: var(--text-subhead);
+  text-align: left;
+  cursor: pointer;
+}
+.dl-sp-in button:hover { background: var(--fill-quaternary); }
+.dl-sp-in button.is-cur { background: var(--fill-quaternary); }
+.dl-sp-in button span { flex: 1 1 auto; min-width: 0; }
+.dl-sp-in button em { flex: none; display: inline-flex; width: 16px; height: 16px; color: var(--system-blue); }
+.dl-sp-in button em svg,
+.dl-pick-in button em.dl-tick svg { width: 16px; height: 16px; }
+.dl-pick-in button em.dl-tick { display: inline-flex; width: 16px; height: 16px; color: var(--system-blue); }
+/* 筛选面板里的选项也要圆点 */
+.dl-pick-st .dl-pick-in button { align-items: center; gap: var(--space-2); }
+.dl-pick-st .dl-pick-in button > span:first-of-type { flex: 1 1 auto; }
+.dl-count {
+  font-size: var(--text-footnote);
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+/* ---- 下拉浮层 ---- */
+.dl-pick {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: max(100%, 420px);
+  max-width: min(560px, 92vw);
+  max-height: min(60vh, 460px);
+  padding: var(--space-1);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--separator-opaque);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.16));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* display:flex 会盖掉 [hidden] 的 UA 规则——不写这条，收起时工具条左上角会留一条灰杠 */
+.dl-pick[hidden] { display: none; }
+.dl-pick-in { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.dl-pick-group {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) 2px;
+  font-size: var(--text-caption2);
+  font-weight: var(--font-weight-medium);
+  color: var(--label-tertiary);
+  letter-spacing: 0.02em;
+}
+.dl-pick-in button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 38px;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--label-primary);
+  font-size: var(--text-subhead);
+  text-align: left;
+  cursor: pointer;
+}
+.dl-pick-in button:hover { background: var(--fill-quaternary); }
+.dl-pick-in button span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dl-pick-in button:focus-visible { outline: 2px solid var(--system-blue); outline-offset: -2px; }
+.dl-pick-in button.is-cur { background: var(--fill-quaternary); }
+.dl-pick-in button em {
+  font-style: normal;
+  flex: none;
+  font-size: var(--text-caption2);
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 主卡片：标题 + 表格，卡片自己滚 ---- */
+.dl-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  flex: 1;
+}
+.dl-main .card-head { flex: none; }
+.dl-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: var(--space-1) calc(var(--space-2) * -1) 0;
+  padding: 0 var(--space-2) var(--space-3);
+  scrollbar-gutter: stable;
+}
+
+/* ---- 表格 ---- */
+.dl-tb {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--text-footnote);
+  line-height: 1.55;
+}
+.dl-tb th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-2) var(--space-2);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--separator-opaque);
+  color: var(--label-secondary);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+.dl-tb td {
+  padding: var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--separator);
+  vertical-align: top;
+  color: var(--label-primary);
+  word-break: break-word;
+}
+.dl-tb tbody tr:hover td { background: var(--fill-quaternary); }
+.dl-tb .c-no {
+  width: 62px;
+  font-variant-numeric: tabular-nums;
+  color: var(--label-secondary);
+  white-space: nowrap;
+}
+.dl-tb .c-owner { width: 136px; }
+.dl-tb .c-when { width: 128px; color: var(--label-secondary); }
+.dl-tb .c-st { width: 118px; }
+.dl-tb .c-basis { width: 26%; color: var(--label-secondary); font-size: var(--text-caption1); }
+.dl-tb .c-clause { width: 116px; padding-right: var(--space-4); color: var(--label-secondary); white-space: nowrap; }
+.dl-tb .c-num {
+  width: 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--label-secondary);
+}
+.dl-tb mark {
+  background: rgba(255, 204, 0, 0.32);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* 编制依据：文号 / 标准号 / 备注 / 官方链接 */
+.dl-basis .c-docno { width: 126px; color: var(--label-secondary); }
+.dl-basis .c-stdno { width: 150px; color: var(--label-secondary); }
+.dl-basis .c-note { width: 300px; color: var(--label-secondary); font-size: var(--text-caption1); line-height: 1.45; }
+.dl-basis .c-link { width: 88px; white-space: nowrap; }
+.dl-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--system-blue);
+  font-size: var(--text-footnote);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+.dl-link:hover { text-decoration: underline; }
+.dl-link:focus-visible { outline: 2px solid var(--system-blue); outline-offset: 2px; border-radius: 4px; }
+.dl-noline { color: var(--label-tertiary); font-size: var(--text-footnote); }
+
+/* 总目录的行可以点进那一类 */
+.dl-cat .dl-jump { cursor: pointer; }
+.dl-cat .dl-jump:hover .c-name { color: var(--system-blue); }
+.dl-cat .dl-jump:focus-visible { outline: 2px solid var(--system-blue); outline-offset: -2px; }
+
+/* ---- 搜索结果：按类分组 ---- */
+.dl-hit { margin-bottom: var(--space-4); }
+.dl-hit:last-child { margin-bottom: 0; }
+.dl-hit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  padding-top: var(--space-2);
+  font-size: var(--text-subhead);
+  font-weight: var(--font-weight-semibold);
+  color: var(--label-primary);
+}
+.dl-hit-head em {
+  font-style: normal;
+  font-size: var(--text-caption2);
+  font-weight: var(--font-weight-regular);
+  color: var(--label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-empty {
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  font-size: var(--text-footnote);
+  color: var(--label-tertiary);
+}
+
+@media (max-width: 1080px) {
+  .dl { height: auto; }
+  .dl-select { flex: 1 1 240px; }
+  .dl-select-st { flex: 0 0 160px; }
+  .dl-search { flex: 1 1 220px; }
+}
