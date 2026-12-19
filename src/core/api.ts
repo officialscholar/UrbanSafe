@@ -94,7 +94,6 @@ const WRITE_CMDS = new Set([
   'backup_create',
   'backup_daily',
   'backup_restore',
-  'data_vacuum',
   /* 插件写 plugin_kv 也算自己写的：插件每次边填边存都会动库，
      不记这一笔，4 秒后外部改动检测会把插件自己的保存当成"库被外部改了" */
   'plugin_data_set',
@@ -517,10 +516,6 @@ export const api = {
 
   backupOpenDir: (): Promise<string> =>
     isTauri() ? invokeCore<string>('backup_open_dir') : mockApi.backupOpenDir(),
-
-  /** 返回回收的字节数 */
-  dataVacuum: (): Promise<number> =>
-    isTauri() ? invokeCore<number>('data_vacuum') : mockApi.dataVacuum(),
 
   appRestart: (): Promise<void> =>
     isTauri() ? invokeCore<void>('app_restart') : mockApi.appRestart(),

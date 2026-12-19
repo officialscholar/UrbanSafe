@@ -348,16 +348,6 @@ pub fn apply_pending(db_path: &Path) -> Result<Option<String>> {
     Ok(Some(PENDING_NAME.to_string()))
 }
 
-/// VACUUM：把迁移/删除后留下的空洞真正还给磁盘，返回回收的字节数
-pub fn vacuum(conn: &Connection, db_path: &Path) -> Result<u64> {
-    let before = file_len(db_path);
-    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;")
-        .map_err(|e| AppError::Invalid(format!("压缩数据库失败：{e}")))?;
-    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-    let after = file_len(db_path);
-    Ok(before.saturating_sub(after))
-}
-
 /// 照片目录占用（字节数, 张数）
 pub fn photos_size(db_path: &Path) -> (u64, usize) {
     let Some(base) = db_path.parent() else {
@@ -573,18 +563,6 @@ mod tests {
         assert_eq!(daily, 2);
         // 配额内，另外刚写出来的那一份永远受保护
         assert!(manual >= KEEP && manual <= KEEP + 1, "manual={manual}");
-    }
-
-    #[test]
-    fn vacuum_keeps_db_openable() {
-        let (_tmp, path) = temp_db("vacuum");
-        let conn = open(&path).unwrap();
-        let freed = vacuum(&conn, &path).unwrap();
-        assert!(freed < 100 * 1024 * 1024);
-        let n: i64 = conn
-            .query_row("SELECT COUNT(*) FROM sqlite_master", params![], |r| r.get(0))
-            .unwrap();
-        assert!(n > 0);
     }
 
     /// 照片、电子签名都只以文件形式存在 data\photos，库里存路径。

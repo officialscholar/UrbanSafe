@@ -169,13 +169,19 @@ fn snapshot_before_migrate(conn: &Connection, path: &Path, version: i64) -> Resu
     let target = dir.join(format!("pre-migrate-v{version}-{}.db", now_ms()));
     std::fs::copy(path, &target)
         .map_err(|e| AppError::Invalid(format!("迁移前备份失败：{e}")))?;
-    trim_pre_migrate(&dir, version);
+    trim_pre_migrate(&dir);
     Ok(())
 }
 
-/// 同一个版本反复启动失败会留下一串 pre-migrate 快照，只留最近 2 份
-fn trim_pre_migrate(dir: &Path, version: i64) {
-    let prefix = format!("pre-migrate-v{version}-");
+/// 迁移前快照保留份数：按"最近 N 份"计，**不分版本**。
+///
+/// 早先按版本分组各留 2 份，结构每升一版就多一档，v13→v30 攒了 17 个、5 MB，
+/// 而旧版本快照的回退价值为零——退回旧库等于丢掉之后所有数据，程序下次启动还会把它再迁上来。
+/// 真正有用的只有最近一两次迁移前的库。
+const KEEP_PRE_MIGRATE: usize = 2;
+
+/// 把 pre-migrate 快照清到只剩最近 `KEEP_PRE_MIGRATE` 份（跨版本统一计）
+fn trim_pre_migrate(dir: &Path) {
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
@@ -185,7 +191,7 @@ fn trim_pre_migrate(dir: &Path, version: i64) {
         .filter(|p| {
             p.extension().map(|x| x == "db").unwrap_or(false)
                 && p.file_name()
-                    .map(|n| n.to_string_lossy().starts_with(&prefix))
+                    .map(|n| n.to_string_lossy().starts_with("pre-migrate-"))
                     .unwrap_or(false)
         })
         .filter_map(|p| {
@@ -194,7 +200,7 @@ fn trim_pre_migrate(dir: &Path, version: i64) {
         })
         .collect();
     items.sort_by(|a, b| b.0.cmp(&a.0));
-    for (_, path) in items.into_iter().skip(2) {
+    for (_, path) in items.into_iter().skip(KEEP_PRE_MIGRATE) {
         let _ = std::fs::remove_file(&path);
         for suffix in ["-wal", "-shm"] {
             let extra = std::path::PathBuf::from(format!("{}{suffix}", path.display()));
@@ -522,6 +528,54 @@ pub fn new_id(prefix: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// pre-migrate 快照按"最近 2 份"清理，跨版本统一计；手动备份不能被牵连
+    #[test]
+    fn pre_migrate_trim_keeps_latest_two_across_versions() {
+        let dir = std::env::temp_dir().join(format!("urbsafe-trim-{}", now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let names = [
+            "pre-migrate-v13-1000.db",
+            "pre-migrate-v20-2000.db",
+            "pre-migrate-v27-3000.db",
+            "pre-migrate-v28-4000.db",
+            "pre-migrate-v29-5000.db",
+        ];
+        for (i, n) in names.iter().enumerate() {
+            let p = dir.join(n);
+            std::fs::write(&p, b"x").unwrap();
+            // 拉开 mtime，免得同一毫秒分不出先后
+            let t = std::time::SystemTime::now() + std::time::Duration::from_secs(i as u64);
+            std::fs::File::options()
+                .write(true)
+                .open(&p)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+        }
+        let manual = dir.join("urbsafe-20261201-101010.db");
+        std::fs::write(&manual, b"x").unwrap();
+
+        trim_pre_migrate(&dir);
+
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with("pre-migrate-"))
+            .collect();
+        left.sort();
+        assert_eq!(left.len(), KEEP_PRE_MIGRATE, "left={left:?}");
+        assert_eq!(
+            left,
+            vec![
+                "pre-migrate-v28-4000.db".to_string(),
+                "pre-migrate-v29-5000.db".to_string()
+            ]
+        );
+        assert!(manual.is_file(), "手动备份不能被 pre-migrate 清理牵连");
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     /// 老库（只有 v1 结构、user_version=1）应能原地升级到 v2，不丢数据
     #[test]

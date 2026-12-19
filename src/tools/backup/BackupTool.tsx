@@ -3,7 +3,7 @@ import { api, isTauri } from '@/core/api';
 import type { BackupInfo } from '@/core/types';
 import { Button, Empty, Sheet } from '@/ui';
 
-/* 数据备份：手动备份、按份恢复、压缩数据库。
+/* 数据备份：手动备份、按份恢复。
    不做常驻提示条，动作结果只在卡片右上角留一行小字。 */
 
 const pad = (n: number, len = 2) => String(n).padStart(len, '0');
@@ -87,12 +87,6 @@ export default function BackupTool() {
       return `已打开 ${dir}`;
     });
 
-  const compact = () =>
-    run(async () => {
-      const freed = await api.dataVacuum();
-      return freed > 0 ? `已压缩，回收 ${fmtBytes(freed)}` : '已压缩，没有可回收的空间';
-    });
-
   const confirmRestore = async () => {
     if (!picking) return;
     setRestoring(true);
@@ -158,9 +152,6 @@ export default function BackupTool() {
           </Button>
           <Button onClick={() => void openDir()} disabled={busy}>
             打开备份文件夹
-          </Button>
-          <Button onClick={() => void compact()} disabled={busy}>
-            压缩数据库
           </Button>
         </div>
 

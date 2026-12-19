@@ -948,13 +948,6 @@ fn backup_open_dir(state: tauri::State<'_, AppState>) -> Result<String, String> 
     Ok(shown)
 }
 
-/// 压缩数据库（VACUUM），返回回收的字节数
-#[tauri::command(async)]
-fn data_vacuum(state: tauri::State<'_, AppState>) -> Result<u64, String> {
-    let conn = state.conn.lock().map_err(|e| e.to_string())?;
-    backup::vacuum(&conn, &state.db_path).map_err(|e| e.to_string())
-}
-
 /// 重启程序：恢复备份之后用，回到干净的启动流程
 #[tauri::command(async)]
 fn app_restart(app: tauri::AppHandle) {
@@ -1325,7 +1318,6 @@ fn main() {
             backup_daily,
             backup_restore,
             backup_open_dir,
-            data_vacuum,
             app_restart
         ])
         .run(tauri::generate_context!())

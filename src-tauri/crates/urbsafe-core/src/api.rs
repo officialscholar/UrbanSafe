@@ -140,7 +140,6 @@ pub const COMMANDS: &[CmdSpec] = &[
     spec!("backup_daily", true, "date", "每日备份，date=YYYYMMDD"),
     spec!("backup_restore", true, "name", "预约恢复（重启生效）"),
     spec!("backup_open_dir", false, "", "备份目录（无界面时只返回路径）"),
-    spec!("data_vacuum", true, "", "压缩数据库"),
     spec!("app_restart", false, "", "重启程序（仅界面）"),
 ];
 
@@ -1011,9 +1010,6 @@ pub fn dispatch(ctx: &Ctx<'_>, name: &str, args: &Value) -> Result<Value, String
             }
             Ok(Value::String(shown_path(&dir)))
         }
-        "data_vacuum" => Ok(Value::from(
-            backup::vacuum(conn, db).map_err(|e| e.to_string())?,
-        )),
         "app_restart" => Err("app_restart 只在界面里用".into()),
 
         other => Err(format!(
