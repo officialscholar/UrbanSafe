@@ -60,7 +60,7 @@ npm run ui:check     # scripts/check-conventions.mjs，9 条约定（R1–R9）�
 - **表内输入对齐**：表格单元格里的输入统一 44px 高、同一行共中线（多行用「单行 44 + 长高」，别用固定两行高）；**禁止原生 `datalist`** 做下拉，用自绘面板（portal + `position: fixed`，左边与单元格齐平）；窄列输入补 `title`；
 - **照片等二进制一律走文件，不进数据库**：schema v11 起库里的照片列只存相对路径 `photos/p<hash>-<len>.<ext>`，字节落 `data\photos\`；v12 起电子签名（`signature.image`）与处罚单企业 Logo（`penalty_config.logo`）同样如此。写侧只用 `media::store()`，读侧只用 `media::load_bytes()` / `media::to_data_url()`，前端渲染只走 `api.photoUrl()`（自定义协议 `urbsafe://`，Windows 下是 `http://urbsafe.localhost/…`）。**禁止再往 TEXT 列塞 base64**，也禁止绕开 `media` 自己拼协议地址；`media::gc()` 只删自己命名（`p<hash>-<len>.<ext>`）且三处照片列 + 签名 + Logo 都不引用的文件，新增图片列要同步加进 gc 的引用集合；
 - **数据可靠性是硬要求**：`db::open()` 会做 `quick_check`、版本落后时先落 `backups\pre-migrate-vN-*.db` 再迁移；备份落 `data\backups\`（手动 20 份、每日自动 7 份，`before-restore-*` / `before-del-project-*` 不清理，`pre-migrate-*` 由 `db.rs::trim_pre_migrate` **跨版本只留最近 2 份**——别再按版本分组计数，那会随迭代次数线性堆积；每日自动备份 `urbsafe-daily-YYYYMMDD.db` 由界面启动时给本地日期，一天只备一次）。新增任何会重写历史数据的功能（迁移、批量替换、导入覆盖）之前，必须先 `backup::create()` 留一份；
-- **数据目录只放不可再生的东西**：数据目录不在 exe 旁，由 `urbsafe_core::pack::data_dir()` 解析——`URBSAFE_DATA_DIR` > exe 旁 `portable.txt`（便携模式，用 `exe\data`）> 默认 `%LOCALAPPDATA%\UrbanSafe\data`。**程序目录删了不能影响数据**，这条别再改回"数据跟着 exe 走"；旧布局首次启动由 `pack::migrate_legacy_data()` 整份搬过去（复制 → `db_healthy` 校验 → 旧目录改名 `data.before-move-*` 留底，绝不删）。`data\` 里只有 `urbsafe.db`、`photos\`、`backups\`、`exports\`；可再生的缓存一律不许落进来。WebView2 的用户数据目录（`EBWebView`，几十上百 MB）由 `main()` 通过 `WEBVIEW2_USER_DATA_FOLDER` 固定到 `%LOCALAPPDATA%\UrbanSafe\webview2`——别改回默认位置，它一旦落进 `data\` 就会被用户"复制 data 做备份"白带一份，误删还会白屏。**连带规矩：任何存在 WebView2 缓存里的持久化（首当其冲是 localStorage）都要在 `tool_state` 里留一份**，主题已经这么做（`__shell__/theme`），新加同类设置照办。历史手工库归位在 `data\backups\legacy\`；
+- **数据目录只放不可再生的东西**：`data\` 里只有 `urbsafe.db`、`photos\`、`backups\`、`exports\`；可再生的缓存一律不许落进来。WebView2 的用户数据目录（`EBWebView`，几十上百 MB）由 `main()` 通过 `WEBVIEW2_USER_DATA_FOLDER` 固定到 `%LOCALAPPDATA%\UrbanSafe\webview2`——别改回默认位置，它一旦落进 `data\` 就会被用户"复制 data 做备份"白带一份，误删还会白屏。**连带规矩：任何存在 WebView2 缓存里的持久化（首当其冲是 localStorage）都要在 `tool_state` 里留一份**，主题已经这么做（`__shell__/theme`），新加同类设置照办。历史手工库归位在 `data\backups\legacy\`；
 - **删除不给「撤销」，只给「删前留备份」**：`project_delete` 在级联删除前强制存一份 `before-del-project-*`。**不要自己加回收站、软删、操作留痕这类改变产品形态的功能**——2026-12-18 做过的 v28 回收站与 v29 修改留痕已被用户整体否决并撤除（现 schema v30 把两张表 DROP 掉了），删除的安全性靠备份与「删前提示影响范围」来保证；
 - **启动失败不要一律当坏库**：`db::open()` 出错时先用 `db::db_healthy()` 只读 `quick_check` 判定——库是好的就报错停下（多半是新迁移写错），只有真读不出来才改名 `urbsafe.corrupt-*` 并换备份；
 - **恢复不热替换**：选备份 → 校验 → 抄成 `urbsafe.restore-pending.db` → 重启时 `apply_pending()` 换库（先把当前库存成 `before-restore`）。不要试图在程序运行中替换正在使用的 `.db`；
@@ -135,7 +135,7 @@ pwsh -File scripts\publish-release.ps1 -Version 0.1.1   # 打标签 + 建 GitHub
 - **公开前脱敏是常设要求**：真实人名、项目名、本机路径一律不许进 `origin`；`.agents/` 与 `docs/samples/` 被 `.gitignore` 排除，别为了"方便"把它们 `git add -f` 回去。
 - Rust 侧走 MinGW-w64（winget 装的 WinLibs UCRT），`scripts/rust.ps1` 会自动把 gcc 加进 PATH；直接敲 `cargo` 会因为找不到 C 编译器而失败。
 - 架构与工具接入方式见 `docs/架构设计.md`、`docs/工具接入指南.md`，改结构前先读。
-- 数据文件默认在 `%LOCALAPPDATA%\UrbanSafe\data\urbsafe.db`（`urbsafe_core::pack::data_dir()` 解析；exe 旁有 `portable.txt` 时才用 `exe\data`，调试版/单测另说），调试前先备份整个数据目录。
+- 数据文件位于程序目录的 `data\urbsafe.db`（便携版，跟着 exe 走），调试前先备份整个 `data\`。
 
 ---
 

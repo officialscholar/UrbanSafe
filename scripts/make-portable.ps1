@@ -2,7 +2,7 @@
   生成便携版（免安装）压缩包：release\UrbanSafe_<版本>_portable.zip
   包内有：UrbanSafe.exe、WebView2Loader.dll、urbsafe-cli.exe、plugins\、knowledge\、
           LICENSE、THIRD-PARTY-NOTICES.md、使用说明.txt
-  数据不在包里：首次运行建到 %LOCALAPPDATA%\UrbanSafe\data（exe 旁放 portable.txt 才用 exe\data）
+  数据在首次运行时自动建到 exe 同目录的 data\（见 tauri.conf.json 的 appDirectoriesOverride）
 
   用法：
     pwsh -NoProfile -File scripts/make-portable.ps1              # 用现有 exe 打包
@@ -104,29 +104,23 @@ UrbanSafe v$version · 便携版（免安装）
 双击 UrbanSafe.exe 即可，不安装、不写注册表、不需要管理员权限。
 
 二、数据在哪
-数据**不在**程序目录里：第一次运行会在用户目录下建一份，所有台账都在里面
-（在资源管理器地址栏粘 %LOCALAPPDATA%\UrbanSafe\data 就能打开）：
-  urbsafe.db    数据库（工程、单位、人员、部位、安全日志、处罚单、检查记录）
-  photos\       照片、电子签名、企业 Logo（库文件里只存相对路径）
-  backups\      自动备份（每日 1 份留 7 天 / 手动 1 份留 20 份，迁移前快照只留最近 2 份）
-  exports\      导出文件，按类别分文件夹（安全日志 / 检查记录 / 隐患台账 / 违约处罚单 / 基础数据）
+第一次运行会在本目录下自动生成 data\ 文件夹，所有台账都在里面：
+  data\urbsafe.db    数据库（工程、单位、人员、部位、安全日志、处罚单、检查记录）
+  data\photos\       照片、电子签名、企业 Logo（库文件里只存相对路径）
+  data\backups\      自动备份（每日 1 份留 7 天 / 手动 1 份留 20 份）
+  data\exports\      导出文件，按类别分文件夹（安全日志 / 检查记录 / 隐患台账 / 违约处罚单 / 基础数据）
 
-所以删掉、覆盖、换成新版本的这个文件夹，台账和备份都不受影响。
-
-想让数据跟着文件夹走（U 盘、绿色版）：在本目录放一个空的 portable.txt，
-数据就改用到本目录的 data\，把整个文件夹拷走数据也跟着走。
-从旧版本升上来（数据原本在程序目录 data\）时，第一次启动会自动搬到用户目录，
-原目录改名成 data.before-move-<时间> 留着，确认没问题后自己删。
-
-换电脑：拷 %LOCALAPPDATA%\UrbanSafe\data 整个目录过去；用便携模式时拷 data\ 即可。
-做备份：复制整个 data\，或只复制 urbsafe.db。
-浏览器的缓存在 %LOCALAPPDATA%\UrbanSafe\webview2，删了只会让主题/列宽回默认。
+换电脑：把整个文件夹拷走即可。
+做备份：复制整个 data\ 文件夹，或只复制 data\urbsafe.db。
+data\ 里只放你的数据：urbsafe.db（台账）、photos\（照片）、backups\（备份）、exports\（导出的文书）。
+浏览器的缓存不在 data\ 里——它放在 %LOCALAPPDATA%\UrbanSafe\webview2，删了只会让主题/列宽回默认。
 
 三、注意
 1. 请放在有写权限的位置（桌面、D 盘、U 盘都行），不要放 C:\Program Files 这类只读目录。
 2. 运行需要 WebView2 运行时：Win10/11 一般自带；老系统装一次 Microsoft Edge WebView2 Runtime。
-3. 安装版与便携版现在共用同一份数据（%LOCALAPPDATA%\UrbanSafe\data），互相换不用搬数据；
-   想让便携版自带数据，见上面「二、数据在哪」里的 portable.txt。
+3. 从安装版换到便携版：把安装目录（%LOCALAPPDATA%\Programs\UrbanSafe）里的 data\ 整个复制到本目录即可。
+   反过来也一样：便携版想要安装包，跑 scripts\build-installer.ps1 生成 setup.exe，
+   装到当前用户目录，升级只覆盖程序、data\ 不动。
 4. WebView2Loader.dll 必须和 exe 放在一起，删掉程序会直接退出且没有任何提示。
 5. 安全日志导出 PDF 用的是系统自带的 Microsoft Edge（无头打印），导出时 Edge 不弹窗，生成完到 data\exports\ 里取。
 6. urbsafe-cli.exe 是给脚本 / agent 用的命令行，与界面共用同一套实现：
@@ -152,7 +146,7 @@ NOTICE                 版权人、许可声明与源码地址
 THIRD-PARTY-NOTICES.md 第三方组件与资料许可
 plugins\               插件目录（每个文件夹一个工具，删除即停用；见 docs\插件开发指南.md）
 knowledge\             自己的 markdown 资料架（「知识合集」工具读这里，只读不改）
-portable.txt           （可选）放一个空的就能让数据改放本目录 data\，变成绿色版
+data\                  数据目录（首次运行自动生成）
 "@
 $readmePath = Join-Path $stage '使用说明.txt'
 [System.IO.File]::WriteAllText($readmePath, ($readme -replace "`r?`n", "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
