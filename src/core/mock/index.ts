@@ -55,6 +55,8 @@ import type {
   HazardStandard,
   HazardVerdict,
   HazardImportReport,
+  UpdateInfo,
+  UpdateDownloadResult,
 } from '../types';
 import { judgeStd } from '../hazard';
 
@@ -1599,6 +1601,18 @@ const mockApi = {
         `浏览器预览只是校验格式：识别到 ${parsed.projects?.length ?? 0} 条工程，未写入任何数据。请在桌面端执行导入。`,
       ],
     };
+  },
+
+  /* 软件更新：预览环境不联网，只把「当前版本」演出来 */
+  appVersion: async (): Promise<string> => '0.1.0',
+  updateCheck: async (): Promise<UpdateInfo> => ({
+    current: '0.1.0',
+    latest: null,
+    has_update: false,
+    note: '浏览器预览不联网，检查更新请在桌面端使用',
+  }),
+  updateDownload: async (): Promise<UpdateDownloadResult> => {
+    throw new Error('浏览器预览不支持下载更新包，请在桌面端操作');
   },
 };
 

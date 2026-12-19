@@ -66,6 +66,9 @@ pub const COMMANDS: &[CmdSpec] = &[
     spec!("signature_delete", true, "name", "删签名"),
     spec!("reveal_file", false, "path", "资源管理器定位文件（仅界面）"),
     spec!("open_url", false, "url", "用系统浏览器打开 http/https 链接（仅界面）"),
+    spec!("app_version", false, "", "当前程序版本（编译期写入）"),
+    spec!("update_check", false, "", "检查 GitHub 最新发布，返回版本与便携包地址"),
+    spec!("update_download", true, "url, name", "把 GitHub 更新包下载到 data\\updates\\"),
     spec!("db_path", false, "", "数据库文件路径"),
     spec!("db_stamp", false, "", "数据库最近改动时间（毫秒），界面据此感知外部写入"),
     spec!("db_version", false, "", "SQLite data_version：只有其他连接写过库时才变"),
@@ -203,6 +206,163 @@ pub fn open_url(url: &str) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("打开浏览器失败：{e}"))?;
     Ok(())
+}
+
+/* ============================ 软件更新 ============================ */
+
+/// 更新检查的目标仓库：公开仓库，Release 里挂便携包 zip。
+pub const UPDATE_REPO: &str = "officialscholar/UrbanSafe";
+
+/// 程序版本：编译期写进二进制，与 `Cargo.toml` / `tauri.conf.json` 的 version 同源维护。
+pub fn app_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+/// 版本号切段：`v0.1.10` → `[0, 1, 10]`。预发布后缀（`0.1.0-beta`）只按数字段比。
+fn ver_segments(v: &str) -> Vec<u64> {
+    v.trim()
+        .trim_start_matches(['v', 'V'])
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|s| if s.is_empty() { None } else { s.parse().ok() })
+        .collect()
+}
+
+fn ver_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let (pa, pb) = (ver_segments(a), ver_segments(b));
+    for i in 0..pa.len().max(pb.len()) {
+        let x = pa.get(i).copied().unwrap_or(0);
+        let y = pb.get(i).copied().unwrap_or(0);
+        if x != y {
+            return x.cmp(&y);
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+/// 走系统 TLS（Windows 的 SChannel）的 HTTP agent。
+/// ureq 的快捷方法 `ureq::get` 只认自带的 rustls，native-tls 必须显式挂在 Agent 上；
+/// 这样既不打包根证书，也不引 ring（MinGW 下编译 ring 还要额外汇编工具）。
+fn http_agent(timeout: std::time::Duration) -> Result<ureq::Agent, String> {
+    let tls = ureq::native_tls::TlsConnector::new()
+        .map_err(|e| format!("初始化系统 TLS 失败：{e}"))?;
+    Ok(ureq::AgentBuilder::new()
+        .tls_connector(std::sync::Arc::new(tls))
+        .timeout(timeout)
+        .build())
+}
+
+/// 查 GitHub 最新 Release。返回结构与界面同构：
+/// `{ current, latest, has_update, published_at, notes, page_url, asset_name, asset_url, asset_size }`
+///
+/// 约定：网络不通 / 被限流返回 Err（界面原样显示原因）；仓库里还没有发布记录不算失败，
+/// 返回 `has_update = false` 与一条说明，免得上线初期一直报红。
+pub fn update_check() -> Result<Value, String> {
+    let api = format!("https://api.github.com/repos/{UPDATE_REPO}/releases/latest");
+    let agent = http_agent(std::time::Duration::from_secs(12))?;
+    let resp = agent
+        .get(&api)
+        .set("User-Agent", "UrbanSafe-Desktop")
+        .set("Accept", "application/vnd.github+json")
+        .call();
+    let body = match resp {
+        Ok(r) => r.into_string().map_err(|e| format!("读取更新信息失败：{e}"))?,
+        Err(ureq::Error::Status(404, _)) => {
+            return Ok(serde_json::json!({
+                "current": app_version(),
+                "latest": Value::Null,
+                "has_update": false,
+                "note": "发布页上还没有版本记录",
+                "page_url": format!("https://github.com/{UPDATE_REPO}/releases"),
+            }));
+        }
+        Err(ureq::Error::Status(code, _)) => {
+            return Err(format!("检查更新失败：GitHub 返回 {code}，稍后再试"));
+        }
+        Err(e) => return Err(format!("检查更新失败：{e}")),
+    };
+    let v: Value = serde_json::from_str(&body).map_err(|e| format!("更新信息格式不对：{e}"))?;
+    let latest = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let notes = v.get("body").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let page = v.get("html_url").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let published = v.get("published_at").and_then(|x| x.as_str()).unwrap_or("").to_string();
+
+    // 资产里优先挑便携包 zip（名字带 portable），没有再退到任意 zip
+    let mut pick: Option<(String, String, u64)> = None;
+    if let Some(list) = v.get("assets").and_then(|x| x.as_array()) {
+        for a in list {
+            let name = a.get("name").and_then(|x| x.as_str()).unwrap_or("");
+            let dl = a.get("browser_download_url").and_then(|x| x.as_str()).unwrap_or("");
+            let size = a.get("size").and_then(|x| x.as_u64()).unwrap_or(0);
+            let lower = name.to_ascii_lowercase();
+            if !lower.ends_with(".zip") || dl.is_empty() {
+                continue;
+            }
+            let portable = lower.contains("portable");
+            if pick.is_none() || portable {
+                pick = Some((name.to_string(), dl.to_string(), size));
+                if portable {
+                    break;
+                }
+            }
+        }
+    }
+    let has = !latest.is_empty() && ver_cmp(&latest, app_version()).is_gt();
+    Ok(serde_json::json!({
+        "current": app_version(),
+        "latest": latest,
+        "has_update": has,
+        "published_at": published,
+        "notes": notes,
+        "page_url": page,
+        "asset_name": pick.as_ref().map(|p| p.0.clone()),
+        "asset_url": pick.as_ref().map(|p| p.1.clone()),
+        "asset_size": pick.as_ref().map(|p| p.2),
+    }))
+}
+
+/// 更新包落地目录：`<程序目录>\data\updates\`
+fn updates_dir(db: &Path) -> PathBuf {
+    db.parent().unwrap_or_else(|| Path::new(".")).join("updates")
+}
+
+/// 下载更新包（只从 GitHub 拿 zip），存到 `data\updates\`，返回 `{ path, size }`。
+///
+/// 不自动替换正在运行的 exe：便携版的程序目录里还有 `data\`（库、照片、备份），
+/// 热替换会把用户数据一起冲掉。这里只负责把包完整取回来，替换交给用户在关机后解压，
+/// 出错也能原地退回旧版。
+pub fn update_download(db: &Path, url: &str, name: &str) -> Result<Value, String> {
+    if !name.to_ascii_lowercase().ends_with(".zip") {
+        return Err("更新包必须是 .zip".into());
+    }
+    if name.len() > 96
+        || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+        return Err("更新包文件名不合法".into());
+    }
+    let u = url.trim();
+    if !u.starts_with("https://") || !u.contains("github.com/") {
+        return Err("只从 GitHub 下载更新包".into());
+    }
+    let dir = updates_dir(db);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("建更新目录失败：{e}"))?;
+    let target = dir.join(name);
+    let agent = http_agent(std::time::Duration::from_secs(300))?;
+    let resp = agent
+        .get(u)
+        .set("User-Agent", "UrbanSafe-Desktop")
+        .call()
+        .map_err(|e| format!("下载失败：{e}"))?;
+    let limit: u64 = 200 * 1024 * 1024;
+    let mut buf = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(resp.into_reader(), limit), &mut buf)
+        .map_err(|e| format!("下载中断：{e}"))?;
+    if buf.len() < 1024 {
+        return Err("下载到的内容太小，不是有效的安装包".into());
+    }
+    let tmp = target.with_extension("zip.part");
+    std::fs::write(&tmp, &buf).map_err(|e| format!("写更新包失败：{e}"))?;
+    std::fs::rename(&tmp, &target).map_err(|e| format!("替换更新包失败：{e}"))?;
+    Ok(serde_json::json!({ "path": shown_path(&target), "size": buf.len() }))
 }
 
 /// 打开导出目录（桌面端与 headless 共用）。
@@ -395,6 +555,13 @@ pub fn dispatch(ctx: &Ctx<'_>, name: &str, args: &Value) -> Result<Value, String
             let url = req_str(args, "url")?;
             open_url(&url)?;
             Ok(Value::Null)
+        }
+        "app_version" => Ok(Value::String(app_version().into())),
+        "update_check" => update_check(),
+        "update_download" => {
+            let url = req_str(args, "url")?;
+            let name = req_str(args, "name")?;
+            update_download(db, &url, &name)
         }
         "db_path" => Ok(Value::String(shown_path(db))),
         "db_stamp" => Ok(Value::from(db_stamp(db))),
@@ -1124,6 +1291,8 @@ mod tests {
     /// 表里登记的每个命令都必须真的在 match 里（否则 agent 会拿到“没有这条命令”）
     #[test]
     fn every_listed_command_is_dispatched() {
+        // 会真联网的命令不在这里跑：单测不能依赖网络是否通
+        const NET: &[&str] = &["update_check"];
         let conn = crate::open_in_memory().unwrap();
         let ctx = Ctx {
             conn: &conn,
@@ -1131,6 +1300,9 @@ mod tests {
             headless: true,
         };
         for c in COMMANDS {
+            if NET.contains(&c.name) {
+                continue;
+            }
             let err = match dispatch(&ctx, c.name, &serde_json::json!({})) {
                 Ok(_) => String::new(),
                 Err(e) => e,
@@ -1141,6 +1313,26 @@ mod tests {
                 c.name
             );
         }
+    }
+
+    /// 版本比较：GitHub 的标签带 `v`，本地是纯数字，段数也可能不同
+    #[test]
+    fn update_version_compare() {
+        use std::cmp::Ordering::*;
+        assert_eq!(ver_cmp("v0.1.0", "0.1.0"), Equal);
+        assert_eq!(ver_cmp("v0.1.1", "0.1.0"), Greater);
+        assert_eq!(ver_cmp("0.10.0", "0.9.9"), Greater);
+        assert_eq!(ver_cmp("v1.0", "1.0.0"), Equal);
+        assert_eq!(ver_cmp("0.0.9", "0.1.0"), Less);
+    }
+
+    /// 下载只接受 GitHub 的 zip，且文件名不能跳出 updates 目录
+    #[test]
+    fn update_download_rejects_bad_targets() {
+        let db = std::path::Path::new("urbsafe.db");
+        assert!(update_download(db, "https://github.com/a/a.zip", "x.exe").is_err());
+        assert!(update_download(db, "http://example.com/a.zip", "a.zip").is_err());
+        assert!(update_download(db, "https://github.com/a/a.zip", "../a.zip").is_err());
     }
 
     #[test]

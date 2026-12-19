@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isTauri } from '@/core/api';
 import { THEMES, getTheme, setTheme, subscribeTheme } from '@/core/theme';
+import { UpdateCheck } from './UpdateCheck';
 
 /* 自绘标题栏（macOS 风格交通灯）
    - 窗口在 tauri.conf.json 里设成 decorations: false，系统标题栏不再显示
@@ -117,6 +118,7 @@ export function TitleBar({ title = 'UrbanSafe' }: { title?: string }) {
     <div className="titlebar" data-tauri-drag-region>
       <div className="titlebar-lead" data-tauri-drag-region>
         <ThemeSwitch />
+        <UpdateCheck />
       </div>
       <div className="titlebar-title" data-tauri-drag-region>
         {title}

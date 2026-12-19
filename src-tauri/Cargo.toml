@@ -1,6 +1,6 @@
 [package]
 name = "urbsafe"
-version = "0.1.0"
+version = "0.1.1"
 description = "UrbanSafe — 房屋市政工程安全管理工具合集"
 edition = "2021"
 rust-version = "1.77"

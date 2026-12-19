@@ -203,6 +203,26 @@ fn open_url(url: String) -> Result<(), String> {
     urbsafe_core::api::open_url(&url)
 }
 
+/// 软件更新：查最新发布 / 下载更新包。走命令分发层，CLI 也能核对。
+#[tauri::command(async)]
+fn app_version() -> Result<String, String> {
+    Ok(urbsafe_core::api::app_version().to_string())
+}
+
+#[tauri::command(async)]
+fn update_check() -> Result<serde_json::Value, String> {
+    urbsafe_core::api::update_check()
+}
+
+#[tauri::command(async)]
+fn update_download(
+    state: tauri::State<'_, AppState>,
+    url: String,
+    name: String,
+) -> Result<serde_json::Value, String> {
+    urbsafe_core::api::update_download(&state.db_path, &url, &name)
+}
+
 /// 数据文件位置，供「打开数据目录」「备份」使用
 #[tauri::command(async)]
 fn db_path(state: tauri::State<'_, AppState>) -> Result<String, String> {
@@ -1248,6 +1268,9 @@ fn main() {
             signature_delete,
             reveal_file,
             open_url,
+            app_version,
+            update_check,
+            update_download,
             open_exports_dir,
             kb_scan,
             open_kb_dir,

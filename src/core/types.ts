@@ -798,3 +798,30 @@ export interface OrgDeleteReport {
   /** 受影响的人员数 */
   persons: number;
 }
+
+/** 更新检查结果（与 Rust `api::update_check` 返回同构） */
+export interface UpdateInfo {
+  /** 当前程序版本，编译期写入 */
+  current: string;
+  /** 最新发布版本（`v0.1.1`）；仓库还没有发布记录时为 null */
+  latest: string | null;
+  has_update: boolean;
+  /** ISO 时间 */
+  published_at?: string;
+  /** Release 正文，原样保留换行 */
+  notes?: string;
+  /** 发布页地址 */
+  page_url?: string;
+  /** 没有发布记录 / 其它非错误说明 */
+  note?: string;
+  asset_name?: string | null;
+  asset_url?: string | null;
+  asset_size?: number | null;
+}
+
+/** 更新包落地回执 */
+export interface UpdateDownloadResult {
+  /** 更新包绝对路径（`data\updates\` 下） */
+  path: string;
+  size: number;
+}

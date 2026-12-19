@@ -49,6 +49,8 @@ import type {
   HazardWorkInput,
   HazardVerdict,
   HazardImportReport,
+  UpdateInfo,
+  UpdateDownloadResult,
 } from './types';
 import { mockApi } from './mock';
 
@@ -245,6 +247,20 @@ export const api = {
     isTauri()
       ? invokeCore<void>('open_url', { url })
       : Promise.resolve(window.open(url, '_blank', 'noopener')).then(() => undefined),
+
+  /* 软件更新 */
+  appVersion: (): Promise<string> =>
+    isTauri() ? invokeCore<string>('app_version') : mockApi.appVersion(),
+
+  /** 查 GitHub 最新发布；有新版时带回便携包地址与大小 */
+  updateCheck: (): Promise<UpdateInfo> =>
+    isTauri() ? invokeCore<UpdateInfo>('update_check') : mockApi.updateCheck(),
+
+  /** 把更新包下载到 `data\updates\`（不自动替换正在运行的程序） */
+  updateDownload: (url: string, name: string): Promise<UpdateDownloadResult> =>
+    isTauri()
+      ? invokeCore<UpdateDownloadResult>('update_download', { url, name })
+      : mockApi.updateDownload(),
 
   /** 照片 / 签名 → data URL：插件做签名贴图用，不自己拼自定义协议（R5） */
   mediaDataUrl: (path: string): Promise<string> =>

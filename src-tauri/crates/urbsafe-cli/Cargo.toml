@@ -1,6 +1,6 @@
 [package]
 name = "urbsafe-cli"
-version = "0.1.0"
+version = "0.1.1"
 description = "UrbanSafe 基础数据无界面命令行：给 agent / 脚本批量导入导出用"
 edition = "2021"
 

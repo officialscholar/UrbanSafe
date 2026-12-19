@@ -1,0 +1,231 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, isTauri } from '@/core/api';
+import type { UpdateDownloadResult, UpdateInfo } from '@/core/types';
+import { Button, Sheet } from './index';
+
+/* 标题栏「检查更新」
+   - 外观：24×24 命中区（与主题色轮同规格，标题栏只有 38px 高，装不下 44 的方块）
+   - 启动 3 秒后静默查一次，**只点亮红点不弹窗**：天天开软件的人不该每次被弹一次
+   - 点按钮才开面板；有新版给「下载更新包」，落在 data\updates\，替换交给关机后解压
+     （便携版的 data\ 里是用户的库和照片，热替换一定会冲数据，这里不碰） */
+
+const REPO_URL = 'https://github.com/officialscholar/UrbanSafe/releases';
+
+type Phase = 'idle' | 'checking' | 'done' | 'error';
+type DL = 'idle' | 'busy' | 'done' | 'error';
+
+const fmtSize = (n?: number | null): string => {
+  if (!n || n <= 0) return '';
+  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+};
+
+/** ISO → 本地日期 `2026-12-19`（不自己按字符串切，跨时区会差一天） */
+const fmtDate = (iso?: string): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+/**
+ * Release 正文是 markdown，这里只做「去掉记号、保留换行」的轻量清洗：
+ * 粗体星号、标题井号、反引号、链接换成纯文字，列表项换成圆点。
+ * 上完整 markdown 渲染没必要——更新说明就那么几行，字读清楚最要紧。
+ */
+const plainNotes = (s?: string): string =>
+  (s ?? '')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+export function UpdateCheck() {
+  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [info, setInfo] = useState<UpdateInfo | null>(null);
+  const [error, setError] = useState('');
+  const [dl, setDl] = useState<DL>('idle');
+  const [saved, setSaved] = useState<UpdateDownloadResult | null>(null);
+  const [dlError, setDlError] = useState('');
+  const silent = useRef(false);
+
+  const run = useCallback(async (showSheet: boolean) => {
+    setPhase('checking');
+    setError('');
+    setDl('idle');
+    setSaved(null);
+    setDlError('');
+    if (showSheet) setOpen(true);
+    try {
+      const r = await api.updateCheck();
+      setInfo(r);
+      setPhase('done');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setPhase('error');
+    }
+  }, []);
+
+  // 启动后静默查一次（仅桌面端）：有新版就带红点，不打扰
+  useEffect(() => {
+    if (!isTauri() || silent.current) return;
+    silent.current = true;
+    const t = window.setTimeout(() => void run(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [run]);
+
+  const download = async () => {
+    if (!info?.asset_url || !info.asset_name) return;
+    setDl('busy');
+    setDlError('');
+    try {
+      const r = await api.updateDownload(info.asset_url, info.asset_name);
+      setSaved(r);
+      setDl('done');
+    } catch (e) {
+      setDlError(e instanceof Error ? e.message : String(e));
+      setDl('error');
+    }
+  };
+
+  const fresh = info?.has_update === true;
+  const busy = phase === 'checking';
+  const label = fresh ? `有新版本 ${info?.latest}（当前 ${info?.current}）` : '检查更新';
+
+  const foot = () => {
+    if (phase === 'error') {
+      return (
+        <>
+          <Button variant="secondary" onClick={() => void api.openUrl(REPO_URL)}>
+            发布页
+          </Button>
+          <Button variant="primary" onClick={() => void run(true)}>
+            重试
+          </Button>
+        </>
+      );
+    }
+    if (phase !== 'done' || !fresh) {
+      return (
+        <>
+          <Button variant="secondary" onClick={() => void api.openUrl(info?.page_url || REPO_URL)}>
+            发布页
+          </Button>
+          <Button variant="primary" onClick={() => setOpen(false)}>
+            好
+          </Button>
+        </>
+      );
+    }
+    return (
+      <>
+        <Button variant="secondary" onClick={() => void api.openUrl(info?.page_url || REPO_URL)}>
+          发布页
+        </Button>
+        <Button variant="quiet" onClick={() => setOpen(false)}>
+          稍后
+        </Button>
+        <Button
+          variant="primary"
+          disabled={dl === 'busy' || dl === 'done' || !info?.asset_url}
+          onClick={() => void download()}
+        >
+          {dl === 'busy'
+            ? '下载中…'
+            : dl === 'done'
+              ? '已下载'
+              : `下载更新包${fmtSize(info?.asset_size) ? `（${fmtSize(info?.asset_size)}）` : ''}`}
+        </Button>
+      </>
+    );
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className="update-btn"
+        aria-label={label}
+        title={label}
+        onClick={() => void run(true)}
+      >
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path
+            d="M13.1 6.6a5.3 5.3 0 1 0 .15 2.9"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M13.3 3.4v3.3H10"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        {fresh ? <span className="update-badge" aria-hidden="true" /> : null}
+      </button>
+
+      {open ? (
+        <Sheet title="软件更新" onClose={() => setOpen(false)} footer={foot()}>
+          {busy ? (
+            <div className="update-row">
+              <span className="update-spin" aria-hidden="true" />
+              <span>正在检查更新…</span>
+            </div>
+          ) : phase === 'error' ? (
+            <div className="update-row is-error">
+              <span aria-hidden="true">⚠️</span>
+              <span>{error}</span>
+            </div>
+          ) : info ? (
+            <>
+              <div className="update-vers">
+                <span className="update-chip">当前 {info.current}</span>
+                <span className="update-arrow" aria-hidden="true">
+                  →
+                </span>
+                <span className={`update-chip${fresh ? ' is-new' : ''}`}>
+                  最新 {info.latest ?? '—'}
+                </span>
+              </div>
+              {info.published_at && fresh ? (
+                <div className="update-meta">发布于 {fmtDate(info.published_at)}</div>
+              ) : null}
+              {fresh ? (
+                <>
+                  {info.notes ? <div className="update-notes">{plainNotes(info.notes)}</div> : null}
+                  {dl === 'done' && saved ? (
+                    <div className="update-done">
+                      <div className="update-done-head">更新包已下载</div>
+                      <div className="update-path">{saved.path}</div>
+                      <div className="update-meta">
+                        关闭本程序后解压，把里面的文件覆盖到程序目录即可；data 数据目录不会被动到。
+                      </div>
+                      <Button size="sm" variant="secondary" onClick={() => void api.revealFile(saved.path)}>
+                        打开所在文件夹
+                      </Button>
+                    </div>
+                  ) : null}
+                  {dl === 'error' ? (
+                    <div className="update-row is-error">
+                      <span aria-hidden="true">⚠️</span>
+                      <span>{dlError}</span>
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <div className="update-meta">{info.note ?? '当前已是最新版本。'}</div>
+              )}
+            </>
+          ) : null}
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
