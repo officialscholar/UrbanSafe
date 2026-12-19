@@ -4,11 +4,11 @@
 ; 由 scripts\build-installer.ps1 调用 makensis 编译，可传 /DAPP_VERSION /DSRCDIR /DSRCEXE /DICONFILE /DOUTFILE
 ;
 ; 两个约定（改之前先读）：
-; 1. 数据在 $INSTDIR\data —— tauri.conf.json 的 appDirectoriesOverride（"./data"）让库、
-;    photos\、backups\、exports\ 全都跟着 exe 走。所以安装目录必须可写，
-;    默认装在 %LOCALAPPDATA%\Programs\UrbanSafe（当前用户，免管理员）。
-; 2. 升级 = 同目录覆盖 exe，data 一秒不动；卸载时先把 data 挪到
-;    %LOCALAPPDATA%\UrbanSafe\ 保留，绝不跟着 uninstall 一起删。
+; 1. 数据不在安装目录：库、照片、备份都在 %LOCALAPPDATA%\UrbanSafe\data，
+;    删掉 / 卸载 / 覆盖程序文件夹都不影响它。旧版把 data\ 放在 exe 旁，
+;    升级后首次启动会自动搬过去（原目录改名 data.before-move-* 留底，不删）。
+; 2. 升级 = 同目录覆盖 exe，数据一秒不动；卸载只删程序文件。
+;    下面「老布局 data\ 先挪走」那段是给还没迁移过的旧安装留的兜底，留着无妨。
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -66,11 +66,11 @@ VIAddVersionKey "LegalCopyright" "© 2026 UrbanSafe"
 !define MUI_UNICON "${ICONFILE}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "${APP_DISPLAY}"
-!define MUI_WELCOMEPAGE_TEXT "本向导将把 UrbanSafe v${APP_VERSION} 安装到你的电脑。$\r$\n$\r$\n装在当前用户目录下，不需要管理员权限，装完开始菜单和桌面都有快捷方式。$\r$\n$\r$\n台账数据放在安装目录的 data 文件夹里：以后升级直接覆盖安装，数据不动；卸载时数据会先搬到 ${KEEP_ROOT} 保留。"
+!define MUI_WELCOMEPAGE_TEXT "本向导将把 UrbanSafe v${APP_VERSION} 安装到你的电脑。$\r$\n$\r$\n装在当前用户目录下，不需要管理员权限，装完开始菜单和桌面都有快捷方式。$\r$\n$\r$\n台账数据不在安装目录：它在 %LOCALAPPDATA%\UrbanSafe\data，以后升级覆盖、卸载程序都不会动它。"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "立即启动 UrbanSafe"
-!define MUI_FINISHPAGE_TEXT "安装完成。$\r$\n$\r$\n台账数据在 $INSTDIR\data\。以后换新版本，直接运行新的安装包覆盖安装即可，数据不受影响。"
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "将卸载 ${APP_DISPLAY}。$\r$\n$\r$\n台账数据不会被删除：会先搬到 ${KEEP_ROOT}\data-保留-<日期>，需要彻底清除请手动删除该目录。"
+!define MUI_FINISHPAGE_TEXT "安装完成。$\r$\n$\r$\n台账数据在 %LOCALAPPDATA%\UrbanSafe\data\，与程序分开存：以后换新版本直接覆盖安装即可，数据不受影响。"
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "将卸载 ${APP_DISPLAY}。$\r$\n$\r$\n台账数据不会被删除：它在 %LOCALAPPDATA%\UrbanSafe\data，卸载只删程序文件。需要彻底清除请手动删那个目录。"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY

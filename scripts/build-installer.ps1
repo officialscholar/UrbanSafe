@@ -5,9 +5,10 @@
   本机直连超时且插件会被 Defender 误判隔离；本机已有解压好的 NSIS 3.13 可用。
 
   安装包做的事：
-  - 装到 %LOCALAPPDATA%\Programs\UrbanSafe（可写，因为 data\ 就放在 exe 旁边）；
-  - 覆盖安装 = 升级，data\ 一个字不动；安装前若旧版本还开着，会先请它正常退出；
-  - 卸载时把 data\ 先挪到 %LOCALAPPDATA%\UrbanSafe\data-保留-<日期> 再删程序。
+  - 装到 %LOCALAPPDATA%\Programs\UrbanSafe（当前用户，免管理员）；
+  - 数据不在安装目录：库、照片、备份都在 %LOCALAPPDATA%\UrbanSafe\data，
+    删掉 / 卸载 / 换新版本的程序文件夹都不影响它（旧版把 data\ 放在 exe 旁，
+    升级后首次启动会自动搬过去，旧目录改名 data.before-move-* 留底）；
 
   用法：
     pwsh -NoProfile -File scripts/build-installer.ps1            # 用现有 exe 打安装包

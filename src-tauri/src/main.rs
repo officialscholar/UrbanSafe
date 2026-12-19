@@ -1177,8 +1177,11 @@ fn main() {
         .register_uri_scheme_protocol("urbsafe", |_ctx, request| serve_photo(request))
         .register_uri_scheme_protocol("plugin", |_ctx, request| serve_plugin(request))
         .setup(|app| {
-            let dir = app.path().app_data_dir()?;
-            let path = dir.join("urbsafe.db");
+            // 数据目录在用户目录（%LOCALAPPDATA%\UrbanSafe\data），**与程序文件分开**：
+            // 删掉 / 覆盖 / 重装整个程序文件夹都不影响库、照片与备份。
+            // 旧布局（库在 exe\data）首次启动时整份搬过去，旧目录改名留底、绝不删。
+            let move_note = urbsafe_core::pack::migrate_legacy_data();
+            let path = urbsafe_core::pack::data_dir().join("urbsafe.db");
             // 照片目录跟着库走，必须在 open 之前绑好（v11 迁移要把存量图搬进去）
             media::init(&path);
             // 插件目录也按数据目录定位：exe\plugins\ 与 data\plugins\ 都会扫
@@ -1186,11 +1189,18 @@ fn main() {
             // 系统临时目录里单测留下的库副本（urbsafe-bak-*，一份 5～6 MB）后台清掉
             std::thread::spawn(|| backup::prune_temp_artifacts());
             // 上次在界面上点了「恢复备份」的话，这里先完成替换
-            let mut notice: Option<String> = match backup::apply_pending(&path) {
+            let mut notice: Option<String> = move_note;
+            let applied = match backup::apply_pending(&path) {
                 Ok(Some(_)) => Some("已按上次的选择恢复备份，原库留在 backups\\ 里。".to_string()),
                 Ok(None) => None,
                 Err(e) => Some(format!("恢复备份失败：{e}")),
             };
+            if let Some(msg) = applied {
+                notice = Some(match notice {
+                    Some(prev) => format!("{prev} {msg}"),
+                    None => msg,
+                });
+            }
             // 库比程序新（同时装了两个便携版、用旧版打开了新版升级过的库）：
             // 直接说清楚，别让它落进「升级失败」的兜底文案里被当成坏库。
             if let Some(v) = urbsafe_core::read_version(&path) {

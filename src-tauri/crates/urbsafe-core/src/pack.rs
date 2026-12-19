@@ -30,21 +30,143 @@ fn default_version() -> u32 {
 
 /* ============================ 路径约定 ============================ */
 
-/// 正式库位置：便携优先，exe 同目录的 data\urbsafe.db（Tauri 的 appDirectoriesOverride = "./data"）。
-/// 找不到便携目录时回退到旧版的 %APPDATA%\com.urbsafe.desktop\urbsafe.db，方便 CLI 读老库。
+/// exe 所在目录
+fn exe_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+}
+
+/// 数据目录的默认位置：`%LOCALAPPDATA%\UrbanSafe\data`
+///
+/// **程序文件与数据分开**：删掉、覆盖、重装整个程序文件夹都不影响这里的库、照片与备份。
+/// 与 WebView2 缓存（`%LOCALAPPDATA%\UrbanSafe\webview2`）同一个父目录。
+pub fn user_data_dir() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("UrbanSafe").join("data")
+}
+
+/// 便携模式：exe 旁放一个空的 `portable.txt` 就仍用 `exe\data`（U 盘、绿色版）
+fn portable_mode_dir() -> Option<PathBuf> {
+    let dir = exe_dir()?;
+    if dir.join("portable.txt").is_file() {
+        Some(dir.join("data"))
+    } else {
+        None
+    }
+}
+
+/// 旧布局：库就放在 `exe\data` 里（第三十轮以前一直是这个形态）
+fn legacy_dir() -> Option<PathBuf> {
+    let dir = exe_dir()?;
+    let data = dir.join("data");
+    if data.join("urbsafe.db").is_file() {
+        Some(data)
+    } else {
+        None
+    }
+}
+
+/// 数据目录（库、照片、备份、导出、更新包都在里面）。
+///
+/// 优先级：`URBSAFE_DATA_DIR` 环境变量 > `portable.txt`（便携模式）> `%LOCALAPPDATA%\UrbanSafe\data`。
+/// 用户目录里还没有库、程序目录里却有旧库时，先返回旧目录——这样 CLI 在 GUI 搬迁之前
+/// 读到的也是真库，不会看到刚建的空库。真正的搬迁由 [`migrate_legacy_data`] 在 GUI 启动时做。
+pub fn data_dir() -> PathBuf {
+    if let Some(p) = std::env::var_os("URBSAFE_DATA_DIR") {
+        return PathBuf::from(p);
+    }
+    if let Some(p) = portable_mode_dir() {
+        return p;
+    }
+    let target = user_data_dir();
+    if target.join("urbsafe.db").is_file() {
+        return target;
+    }
+    if let Some(legacy) = legacy_dir() {
+        return legacy;
+    }
+    target
+}
+
+/// 正式库位置。最老的 `%APPDATA%\com.urbsafe.desktop` 只在别处都没有库时才用（读老库）。
 pub fn default_db_path() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let data = dir.join("data");
-            if data.is_dir() {
-                return data.join("urbsafe.db");
-            }
+    let db = data_dir().join("urbsafe.db");
+    if db.is_file() {
+        return db;
+    }
+    let old = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("com.urbsafe.desktop")
+        .join("urbsafe.db");
+    if old.is_file() {
+        return old;
+    }
+    db
+}
+
+/// 把程序目录里的旧 `data\` 整份搬到用户目录（GUI 启动时调一次，CLI 不调）。
+///
+/// 复制 → 用 `db_healthy` 校验搬过去的库 → 旧目录改名成 `data.before-move-<ms>` 留底。
+/// 任一步失败都留在旧目录继续用，**绝不删除**用户数据。返回要显示在界面顶部的一句话。
+pub fn migrate_legacy_data() -> Option<String> {
+    let legacy = legacy_dir()?;
+    let target = user_data_dir();
+    // 已经搬过 / 用户指定了别的位置 / 便携模式：都不搬
+    if target.join("urbsafe.db").is_file()
+        || std::env::var_os("URBSAFE_DATA_DIR").is_some()
+        || portable_mode_dir().is_some()
+    {
+        return None;
+    }
+    if let Some(base) = target.parent() {
+        if let Err(e) = std::fs::create_dir_all(base) {
+            return Some(format!("数据目录创建失败（{e}），仍在程序目录里使用。"));
         }
     }
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("com.urbsafe.desktop").join("urbsafe.db")
+    if let Err(e) = copy_dir(&legacy, &target) {
+        let _ = std::fs::remove_dir_all(&target);
+        return Some(format!("数据搬迁失败（{e}），仍在程序目录里使用。"));
+    }
+    if !crate::db_healthy(&target.join("urbsafe.db")) {
+        let _ = std::fs::remove_dir_all(&target);
+        return Some("搬迁后的库自检没通过，已放弃搬迁，仍在程序目录里使用。".into());
+    }
+    let aside = legacy
+        .parent()
+        .map(|p| p.join(format!("data.before-move-{}", crate::db::now_ms())))
+        .unwrap_or_else(|| PathBuf::from("data.before-move"));
+    match std::fs::rename(&legacy, &aside) {
+        Ok(()) => Some(format!(
+            "数据已搬到 {}，以后删换程序文件夹都不影响这里。程序目录里的旧副本留着（{}），确认没问题后可以删。",
+            target.display(),
+            aside.display()
+        )),
+        Err(_) => Some(format!(
+            "数据已复制到 {}；程序目录里的旧 data\\ 正被占用、没删，重开软件后可以手工删掉。",
+            target.display()
+        )),
+    }
+}
+
+/// 递归复制目录（文件 + 子目录），同名文件覆盖
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let src = entry.path();
+        let dst = to.join(entry.file_name());
+        if src.is_dir() {
+            copy_dir(&src, &dst)?;
+        } else {
+            std::fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
 }
 
 /// 导出/导入明细的落盘目录：库文件旁边的 exports\
