@@ -56,6 +56,8 @@ struct Bootstrap {
 #[serde(rename_all = "camelCase")]
 struct BackupInfo {
     db_path: String,
+    /// 备份目录（默认「文档\UrbanSafe备份」，与程序、与库分开）
+    backups_dir: String,
     db_bytes: u64,
     photo_bytes: u64,
     photo_count: usize,
@@ -896,8 +898,10 @@ fn backup_info(state: tauri::State<'_, AppState>) -> Result<BackupInfo, String> 
     let (photo_bytes, photo_count) = backup::photos_size(&state.db_path);
     let (media_bytes, media_count) = backup::media_store_size(&state.db_path);
     let shown = state.db_path.to_string_lossy().to_string();
+    let shown_dir = backup::dir(&state.db_path).to_string_lossy().to_string();
     Ok(BackupInfo {
         db_path: shown.strip_prefix(r"\\?\").unwrap_or(&shown).to_string(),
+        backups_dir: shown_dir.strip_prefix(r"\\?\").unwrap_or(&shown_dir).to_string(),
         db_bytes: backup::file_len(&state.db_path),
         photo_bytes,
         photo_count,
@@ -1185,12 +1189,20 @@ fn main() {
             urbsafe_core::plugin::init(&path);
             // 系统临时目录里单测留下的库副本（urbsafe-bak-*，一份 5～6 MB）后台清掉
             std::thread::spawn(|| backup::prune_temp_artifacts());
+            // 旧版备份在 data\backups\：整份搬到「文档\UrbanSafe备份」并留底（只搬一次）
+            let mut notice: Option<String> = backup::migrate_legacy_dir(&path);
             // 上次在界面上点了「恢复备份」的话，这里先完成替换
-            let mut notice: Option<String> = match backup::apply_pending(&path) {
+            let applied = match backup::apply_pending(&path) {
                 Ok(Some(_)) => Some("已按上次的选择恢复备份，原库留在 backups\\ 里。".to_string()),
                 Ok(None) => None,
                 Err(e) => Some(format!("恢复备份失败：{e}")),
             };
+            if let Some(msg) = applied {
+                notice = Some(match notice {
+                    Some(prev) => format!("{prev} {msg}"),
+                    None => msg,
+                });
+            }
             // 库比程序新（同时装了两个便携版、用旧版打开了新版升级过的库）：
             // 直接说清楚，别让它落进「升级失败」的兜底文案里被当成坏库。
             if let Some(v) = urbsafe_core::read_version(&path) {
@@ -1210,7 +1222,7 @@ fn main() {
                     // 说明是这个版本自己出错（迁移 / 建表），换库只会把好库顶掉。
                     if urbsafe_core::db_healthy(&path) {
                         return Err(format!(
-                            "数据库升级失败：{e}。数据未改动，升级前的库留在 data\\backups 里，\
+                            "数据库升级失败：{e}。数据未改动，升级前的库留在备份目录（文档\\UrbanSafe备份）里，\
                              把这个错误发给开发者即可。"
                         )
                         .into());

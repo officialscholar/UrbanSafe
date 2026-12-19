@@ -68,13 +68,120 @@ pub fn prune_temp_artifacts() {
     }
 }
 
-pub fn dir(db_path: &Path) -> PathBuf {
+/// 文档里的备份文件夹名
+pub const DOCS_DIR_NAME: &str = "UrbanSafe备份";
+
+#[cfg(test)]
+std::thread_local! {
+    /// 单测专用：把「文档」指到临时目录。
+    /// 不这么做的话 `cargo test` 会把测试备份写进用户真实的「文档\UrbanSafe备份」。
+    pub(crate) static TEST_DOCS: std::cell::RefCell<Option<PathBuf>> =
+        std::cell::RefCell::new(None);
+}
+
+/// 「文档」文件夹：备份放这里，与程序和库分开——
+/// 删掉程序文件夹、库所在目录被误动，备份都还在。
+/// 中文系统的物理路径仍是 `%USERPROFILE%\Documents`；文档被重定向到 OneDrive 时走第二个候选。
+fn documents_dir() -> Option<PathBuf> {
+    // 单测一律走注入的临时目录；没注入就当没有文档目录（回退到库旁 backups），
+    // 免得 `cargo test` 往用户真实的「文档」里写测试备份
+    #[cfg(test)]
+    {
+        return TEST_DOCS.with(|c| c.borrow().clone());
+    }
+    #[cfg(not(test))]
+    {
+        let home = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
+        [
+            home.join("Documents"),
+            home.join("OneDrive").join("Documents"),
+            home.join("文档"),
+        ]
+        .into_iter()
+        .find(|p| p.is_dir())
+    }
+}
+
+/// 库旁边的旧备份目录（第三十一轮以前的位置）
+pub fn legacy_dir(db_path: &Path) -> PathBuf {
     let base = db_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."));
     base.join("backups")
+}
+
+/// 备份目录：默认在「文档\UrbanSafe备份」；解析不到文档目录才退回库旁边的 `backups\`。
+pub fn dir(db_path: &Path) -> PathBuf {
+    match documents_dir() {
+        Some(docs) => docs.join(DOCS_DIR_NAME),
+        None => legacy_dir(db_path),
+    }
+}
+
+/// 把库旁边的旧 `backups\` 整份搬到文档里，只搬一次。
+///
+/// 逐文件补缺（目标已有同名文件就跳过，绝不覆盖更新的备份）；校验每个 .db 都在
+/// 新目录里之后，旧目录直接删掉——内容已经完整存在文档里，留着只是白占一份空间。
+/// 任何一步失败都留在原处继续用，不删旧目录。
+pub fn migrate_legacy_dir(db_path: &Path) -> Option<String> {
+    let docs = documents_dir()?;
+    let target = docs.join(DOCS_DIR_NAME);
+    let legacy = legacy_dir(db_path);
+    if !legacy.is_dir() || legacy == target {
+        return None;
+    }
+    if let Err(e) = std::fs::create_dir_all(&target) {
+        return Some(format!("备份目录创建失败（{e}），备份仍在 data\\backups\\。"));
+    }
+    if let Err(e) = copy_missing(&legacy, &target) {
+        return Some(format!("备份搬迁失败（{e}），备份仍在 data\\backups\\。"));
+    }
+    // 校验：旧目录里每个 .db 都能在新目录找到，缺一个就不动旧目录
+    let mut missing = false;
+    if let Ok(rd) = std::fs::read_dir(&legacy) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().map(|x| x == "db").unwrap_or(false)
+                && !target.join(e.file_name()).is_file()
+            {
+                missing = true;
+            }
+        }
+    }
+    if missing {
+        return Some("备份搬迁后校验缺文件，已保留原目录，未做切换。".into());
+    }
+    // 内容已双份，旧目录能删就删；删不掉（被别的程序占用）就提示手工删
+    let cleaned = std::fs::remove_dir_all(&legacy).is_ok();
+    Some(if cleaned {
+        format!(
+            "备份已挪到「{}」，程序目录里的旧副本已删除。以后删程序文件夹、换新版都不影响备份。",
+            target.display()
+        )
+    } else {
+        format!(
+            "备份已复制到「{}」；程序目录里的旧 data\\backups\\ 正被占用、没删掉，确认后手工删掉即可（内容已全在文档里）。",
+            target.display()
+        )
+    })
+}
+
+/// 递归复制，目标已存在的文件跳过（不覆盖）
+fn copy_missing(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let src = entry.path();
+        let dst = to.join(entry.file_name());
+        if src.is_dir() {
+            copy_missing(&src, &dst)?;
+        } else if !dst.exists() {
+            std::fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn pending_path(db_path: &Path) -> PathBuf {
@@ -501,8 +608,35 @@ mod tests {
     fn temp_db(tag: &str) -> (TempDir, PathBuf) {
         let dir = std::env::temp_dir().join(format!("urbsafe-bak-{tag}-{}", now_ms()));
         std::fs::create_dir_all(&dir).unwrap();
+        // 备份目录跟着测试目录走，别写进真实的「文档」
+        TEST_DOCS.with(|c| *c.borrow_mut() = Some(dir.clone()));
         let path = dir.join("urbsafe.db");
         (TempDir(dir), path)
+    }
+
+    #[test]
+    fn legacy_backup_dir_moves_into_docs_and_is_removed() {
+        let (_tmp, path) = temp_db("migrate");
+        let docs = std::env::temp_dir().join(format!("urbsafe-docsmig-{}", now_ms()));
+        std::fs::create_dir_all(&docs).unwrap();
+        TEST_DOCS.with(|c| *c.borrow_mut() = Some(docs.clone()));
+
+        // 旧位置：库旁边的 backups\（含照片仓库子目录）
+        let legacy = legacy_dir(&path);
+        std::fs::create_dir_all(legacy.join("_media")).unwrap();
+        std::fs::write(legacy.join("urbsafe-20260101-000000.db"), b"db").unwrap();
+        std::fs::write(legacy.join("_media").join("p1-1.jpg"), b"img").unwrap();
+
+        let msg = migrate_legacy_dir(&path).expect("应该搬");
+        assert!(msg.contains("已删除"), "{msg}");
+        assert!(!legacy.exists(), "旧目录应删掉");
+        let target = docs.join(DOCS_DIR_NAME);
+        assert!(target.join("urbsafe-20260101-000000.db").is_file());
+        assert!(target.join("_media").join("p1-1.jpg").is_file());
+
+        // 搬过之后再调不再动作
+        assert!(migrate_legacy_dir(&path).is_none());
+        let _ = std::fs::remove_dir_all(&docs);
     }
 
     #[test]

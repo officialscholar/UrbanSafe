@@ -1173,6 +1173,7 @@ const mockApi = {
   },
   backupInfo: async (): Promise<BackupInfo> => ({
     dbPath: '浏览器预览（无本地库）',
+    backupsDir: '浏览器预览（无备份目录）',
     dbBytes: 0,
     photoBytes: 0,
     photoCount: 0,

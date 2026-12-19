@@ -5,7 +5,7 @@
 ;
 ; 两个约定（改之前先读）：
 ; 1. 数据在 $INSTDIR\data —— tauri.conf.json 的 appDirectoriesOverride（"./data"）让库、
-;    photos\、backups\、exports\ 全都跟着 exe 走。所以安装目录必须可写，
+;    photos\、exports\ 全都跟着 exe 走（备份不在这里，在 文档\UrbanSafe备份\）。所以安装目录必须可写，
 ;    默认装在 %LOCALAPPDATA%\Programs\UrbanSafe（当前用户，免管理员）。
 ; 2. 升级 = 同目录覆盖 exe，data 一秒不动；卸载时先把 data 挪到
 ;    %LOCALAPPDATA%\UrbanSafe\ 保留，绝不跟着 uninstall 一起删。

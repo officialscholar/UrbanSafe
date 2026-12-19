@@ -112,13 +112,24 @@ export default function BackupTool() {
 
       <div className="card">
         <div className="card-head">
-          <span className="card-title">当前数据库</span>
+          <span className="card-title">存储位置</span>
           <div style={{ flex: 1 }} />
           {note ? <span className="card-hint">{note}</span> : null}
         </div>
 
-        <div className="backup-path" title={info?.dbPath ?? ''}>
-          {info?.dbPath ?? '读取中…'}
+        <div className="backup-loc">
+          <div className="backup-loc-row">
+            <span className="backup-loc-label">数据库</span>
+            <span className="backup-path" title={info?.dbPath ?? ''}>
+              {info?.dbPath ?? '读取中…'}
+            </span>
+          </div>
+          <div className="backup-loc-row">
+            <span className="backup-loc-label">备份</span>
+            <span className="backup-path" title={info?.backupsDir ?? ''}>
+              {info?.backupsDir ?? '读取中…'}
+            </span>
+          </div>
         </div>
 
         <div className="backup-stats">
@@ -157,7 +168,7 @@ export default function BackupTool() {
 
         <p className="backup-foot">
           备份包含数据库与照片：新照片会增量补进备份目录的照片仓库，恢复时自动补回。
-          换电脑或拷 U 盘时，复制整个程序文件夹即可（库、照片、备份都在里面）。
+          备份放在「文档\UrbanSafe备份」，与程序文件夹、与库分开，删掉程序文件夹不影响备份。
         </p>
       </div>
 

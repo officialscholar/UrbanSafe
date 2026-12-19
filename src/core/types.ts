@@ -229,6 +229,8 @@ export interface BackupEntry {
 
 export interface BackupInfo {
   dbPath: string;
+  /** 备份目录：默认在「文档\UrbanSafe备份」，与程序文件夹、与库分开 */
+  backupsDir: string;
   dbBytes: number;
   photoBytes: number;
   photoCount: number;

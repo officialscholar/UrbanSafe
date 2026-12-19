@@ -107,12 +107,14 @@ UrbanSafe v$version · 便携版（免安装）
 第一次运行会在本目录下自动生成 data\ 文件夹，所有台账都在里面：
   data\urbsafe.db    数据库（工程、单位、人员、部位、安全日志、处罚单、检查记录）
   data\photos\       照片、电子签名、企业 Logo（库文件里只存相对路径）
-  data\backups\      自动备份（每日 1 份留 7 天 / 手动 1 份留 20 份）
   data\exports\      导出文件，按类别分文件夹（安全日志 / 检查记录 / 隐患台账 / 违约处罚单 / 基础数据）
 
-换电脑：把整个文件夹拷走即可。
-做备份：复制整个 data\ 文件夹，或只复制 data\urbsafe.db。
-data\ 里只放你的数据：urbsafe.db（台账）、photos\（照片）、backups\（备份）、exports\（导出的文书）。
+备份单独放在 文档\UrbanSafe备份\（每日 1 份留 7 天 / 手动 1 份留 20 份），
+不跟程序文件夹放一起——删掉、替换整个程序文件夹，备份都还在。
+
+换电脑：把整个文件夹拷走即可（备份想一起带走，再拷 文档\UrbanSafe备份\）。
+做备份：在「数据底座 · 数据备份」点「立即备份」；手工做法是复制 data\ 里的 urbsafe.db 与 photos\。
+data\ 里只放不可再生的东西：urbsafe.db（台账）、photos\（照片）、exports\（导出的文书）。
 浏览器的缓存不在 data\ 里——它放在 %LOCALAPPDATA%\UrbanSafe\webview2，删了只会让主题/列宽回默认。
 
 三、注意

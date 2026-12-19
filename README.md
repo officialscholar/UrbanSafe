@@ -129,7 +129,7 @@ pwsh -NoProfile -File scripts\build-installer.ps1 -BuildApp  # 先构建再打
 ## 数据与备份
 
 - 一个 SQLite 库 `data\urbsafe.db` 承载全部业务数据；**图片不进库**——照片、电子签名、企业 Logo 都落在 `data\photos\`，库里只存相对路径（schema v11 / v12 起）。
-- 备份在 `data\backups\`：每天首次启动自动存一份 `urbsafe-daily-YYYYMMDD.db`（保留 7 份），手动备份保留 20 份；升级前的 `pre-migrate-*` 跨版本只留最近 2 份，恢复前的 `before-restore-*` 与删工程前的 `before-del-project-*` 不会被自动清理。
+- 备份在 `文档\UrbanSafe备份\`（与程序文件夹、与库分开，删程序文件夹不影响备份）：每天首次启动自动存一份 `urbsafe-daily-YYYYMMDD.db`（保留 7 份），手动备份保留 20 份；升级前的 `pre-migrate-*` 跨版本只留最近 2 份，恢复前的 `before-restore-*` 与删工程前的 `before-del-project-*` 不会被自动清理。
 - 界面「数据备份」可立即备份、打开备份文件夹，以及按份恢复（恢复会先在重启时把当前库存一份 `before-restore`，恢复错了还能换回来）。
 - 启动会先做 `quick_check`；库真的读不出来时才改名 `urbsafe.corrupt-*` 并用最新可用备份顶上，页面顶部会告知。
 - **导出产物不可变**：检查记录三件套、违约处罚单、隐患台账 CSV 的版式 / 字段 / 内容结构属于用户已经验收的成品，后续迭代只允许加旁路（新表、新列、新命令、界面新控件），不许改模板。新加的数据字段一律不进导出；改导出相关代码要先导一份基线，改完逐字节比对（见 `AGENTS.md` 第七节）。

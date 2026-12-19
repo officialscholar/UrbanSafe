@@ -108,7 +108,7 @@ fn integrity_check(conn: &Connection) -> Result<()> {
     let msg: String = conn.query_row("PRAGMA quick_check(1)", params![], |r| r.get(0))?;
     if msg != "ok" {
         return Err(AppError::Invalid(format!(
-            "数据库完整性检查未通过（{msg}）。请关闭程序，用 data\\backups 里最近的一份备份替换 data\\urbsafe.db 后重开。"
+            "数据库完整性检查未通过（{msg}）。请关闭程序，用备份目录（文档\\UrbanSafe备份）里最近的一份备份替换 data\\urbsafe.db 后重开。"
         )));
     }
     Ok(())
@@ -157,12 +157,8 @@ pub fn read_version(path: &Path) -> Option<i64> {
 
 /// 迁移前整份快照：先 checkpoint 把 WAL 收回主库，再拷文件
 fn snapshot_before_migrate(conn: &Connection, path: &Path, version: i64) -> Result<()> {
-    let dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .map(|p| p.to_path_buf())
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("backups");
+    // 备份目录由 backup::dir 统一解析（默认在「文档」，不是库旁边）
+    let dir = crate::backup::dir(path);
     std::fs::create_dir_all(&dir)
         .map_err(|e| AppError::Invalid(format!("创建备份目录失败：{e}")))?;
     let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");

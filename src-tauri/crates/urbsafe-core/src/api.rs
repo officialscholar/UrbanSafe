@@ -979,6 +979,7 @@ pub fn dispatch(ctx: &Ctx<'_>, name: &str, args: &Value) -> Result<Value, String
             let (media_bytes, media_count) = backup::media_store_size(db);
             Ok(serde_json::json!({
                 "dbPath": shown_path(db),
+                "backupsDir": shown_path(&backup::dir(db)),
                 "dbBytes": backup::file_len(db),
                 "photoBytes": photo_bytes,
                 "photoCount": photo_count,
