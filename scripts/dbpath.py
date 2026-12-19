@@ -3,7 +3,7 @@
 便携版的数据跟着 exe 走，脚本要能找到"当前实际在用的那个库"。查找顺序：
 
 1. 环境变量 URBSAFE_DB 指定的文件
-2. 项目根下 release/UrbanSafe_*_portable/data/urbsafe.db（打好的便携包）
+2. 项目根下 release/UrbanSafe_portable/data/urbsafe.db（正在用的那份便携版）
 3. src-tauri/target/release/data/urbsafe.db（release exe 跑过的地方）
 4. src-tauri/target/debug/data/urbsafe.db（npm run app:dev 跑过的地方）
 5. 旧版 %APPDATA%/com.urbsafe.desktop/urbsafe.db（迁移前的安装版数据）
@@ -21,7 +21,9 @@ def _candidates() -> list[str]:
     env = os.environ.get("URBSAFE_DB")
     if env:
         return [env]
-    found = glob.glob(os.path.join(ROOT, "release", "UrbanSafe_*_portable", "data", "urbsafe.db"))
+    # 两种命名都认：release\UrbanSafe_portable（在用那份，不带版本号）
+    # 与 release\UrbanSafe_<版本>_portable（-KeepUnpacked 解出来的试跑副本）
+    found = glob.glob(os.path.join(ROOT, "release", "UrbanSafe*_portable", "data", "urbsafe.db"))
     found += [
         os.path.join(ROOT, "src-tauri", "target", "release", "data", "urbsafe.db"),
         os.path.join(ROOT, "src-tauri", "target", "debug", "data", "urbsafe.db"),

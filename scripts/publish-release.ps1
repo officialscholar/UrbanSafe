@@ -3,7 +3,7 @@
 
   用法：
     pwsh -NoProfile -File scripts/publish-release.ps1 -Version 0.1.1
-    pwsh -NoProfile -File scripts/publish-release.ps1 -Version 0.1.1 -Asset release\UrbanSafe_0.1.1_portable.zip -Notes notes.md
+    pwsh -NoProfile -File scripts/publish-release.ps1 -Version <版本> -Asset release\UrbanSafe_<版本>_portable.zip -Notes notes.md
 
   前置：
     1. 先 npm run app:build 与 scripts\make-portable.ps1 出包

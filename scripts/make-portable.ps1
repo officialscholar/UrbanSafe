@@ -7,12 +7,19 @@
   用法：
     pwsh -NoProfile -File scripts/make-portable.ps1              # 用现有 exe 打包
     pwsh -NoProfile -File scripts/make-portable.ps1 -BuildApp    # 先构建再打包
+    pwsh -NoProfile -File scripts/make-portable.ps1 -KeepUnpacked # 额外解一份到 UrbanSafe_<版本>_portable\
+
+  产物约定：release\ 里同一时间只留**当前版本**的 zip 与发版说明；打好的包不再自动解压成目录
+  （以前每发一版就多一个 UrbanSafe_<版本>_portable\，几个月就堆满 release\）。
+  正在使用的那份程序放在 release\UrbanSafe_portable\（不带版本号，脚本永远不碰它）。
 #>
 [CmdletBinding()]
 param(
   [switch]$BuildApp,
   # 已有 exe 的目录（默认 target\release）；想用现成便携版里的 exe 重打包时传它
-  [string]$ExeDir = ''
+  [string]$ExeDir = '',
+  # 需要解压一份出来直接试跑时才开；默认只出 zip
+  [switch]$KeepUnpacked
 )
 
 $ErrorActionPreference = 'Stop'
@@ -165,15 +172,26 @@ if ($leak) { throw "暂存目录里混进了数据文件：$($leak.FullName -joi
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
 
-# 解压目录：只有在没有真库（即不是用户正在用的那份）时才同步，避免删掉 data\
-$liveDb = Join-Path $pkgDir 'data\urbsafe.db'
-if (Test-Path -LiteralPath $liveDb) {
-  Write-Host "[跳过] $pkgName\ 里有正在使用的 data\urbsafe.db，不覆盖解压目录，只更新 zip" -ForegroundColor Yellow
-} else {
-  if (Test-Path -LiteralPath $pkgDir) { Remove-Item -LiteralPath $pkgDir -Recurse -Force }
-  New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null
-  Copy-Item -Path (Join-Path $stage '*') -Destination $pkgDir -Recurse -Force
+# 解压目录是可选产物：默认不出，需要直接试跑时加 -KeepUnpacked
+# 谁才是"正在用的那份"由有没有 data\urbsafe.db 判定，命中就绝不覆盖
+if ($KeepUnpacked) {
+  $liveDb = Join-Path $pkgDir 'data\urbsafe.db'
+  if (Test-Path -LiteralPath $liveDb) {
+    Write-Host "[跳过] $pkgName\ 里有正在使用的 data\urbsafe.db，不覆盖解压目录，只更新 zip" -ForegroundColor Yellow
+  } else {
+    if (Test-Path -LiteralPath $pkgDir) { Remove-Item -LiteralPath $pkgDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null
+    Copy-Item -Path (Join-Path $stage '*') -Destination $pkgDir -Recurse -Force
+  }
 }
+
+# 只留当前版本的 zip：旧版本包占着几 MB 又没人回滚，留着只会让 release\ 认不出哪个是新的
+Get-ChildItem -LiteralPath $outRoot -File -Filter 'UrbanSafe_*_portable.zip' |
+  Where-Object { $_.FullName -ne $zip } |
+  ForEach-Object {
+    Remove-Item -LiteralPath $_.FullName -Force
+    Write-Host "[清理] 旧版本包 $($_.Name)" -ForegroundColor DarkGray
+  }
 
 $exeKB = [math]::Round((Get-Item -LiteralPath (Join-Path $stage 'UrbanSafe.exe')).Length / 1KB)
 $dirKB = [math]::Round((Get-ChildItem -LiteralPath $stage -Recurse -File | Measure-Object Length -Sum).Sum / 1KB)
