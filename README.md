@@ -1,5 +1,7 @@
 # UrbanSafe
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 房屋市政工程安全管理工具合集。一套共同的数据底座，每个工具一个独立界面，基于底座持续扩展。
 
 **最新版本 v0.1.1** · [下载便携版](https://github.com/officialscholar/UrbanSafe/releases/download/v0.1.1/UrbanSafe_0.1.1_portable.zip) · [发布记录](https://github.com/officialscholar/UrbanSafe/releases)
@@ -15,13 +17,18 @@
 ```
 UrbanSafe/
 ├─ AGENTS.md                 项目约定（界面依据、自查清单、构建命令）
-├─ .agents/apple-design-context.md   设计上下文
-├─ .skills/                  Apple HIG 技能（设计依据）
+├─ LICENSE                   MIT
+├─ CHANGELOG.md              版本更新记录
+├─ CONTRIBUTING.md           参与贡献须知
+├─ THIRD-PARTY-NOTICES.md    第三方组件与资料许可
+├─ .agents/apple-design-context.md   设计上下文（本机，不入库）
+├─ .skills/                  Apple HIG 技能（设计依据，第三方 MIT）
 ├─ docs/
 │  ├─ 架构设计.md            分层、数据底座、工具契约、里程碑
 │  ├─ 工具接入指南.md        新增工具的五步清单
+│  ├─ 插件开发指南.md        插件基座规约与示例
+│  ├─ 工具数据打通方案.md    跨工具共享数据的口径
 │  ├─ 基础数据导入格式.md    JSON 交换格式 + CLI 用法（给 agent 用的批量录入通道）
-│  └─ screenshots/           真机截图留档（preview-* 为早期版本，shot-* 为当前状态）
 ├─ scripts/                  构建、便携打包、演示数据、截图与自动化脚本
 ├─ backups/                  源码快照（每次较大改动前）
 ├─ release/                  便携版产物（zip + 解压目录）
@@ -167,3 +174,13 @@ UrbanSafePlugins.register({
 | 检查更新（标题栏） | 可用 | 标题栏左侧色轮旁一枚刷新图标：启动 3 秒后静默查一次 GitHub 最新 Release，有新版才亮红点（不弹窗）；点开是可读的更新面板（当前版本 → 最新版本、发布日期、更新说明），「下载更新包」把便携包下载到 `data\updates\` 并给出落地路径，关机后解压覆盖即可——**不热替换正在运行的程序**，因为便携版的 `data\` 里是用户的库和照片。走系统 TLS（SChannel），不打包根证书；`urbsafe-cli --cmd update_check` 同一条实现，agent 也能查 |
 | 风险管控 · 风险辨识（示例插件） | 可用（插件） | `plugins\risk-lite` 演示插件形态：作业活动 + 风险等级（低/一般/较大/重大）+ 控制措施，数据存 `plugin_kv`；复制这个文件夹改 id 就是新工具 |
 | 危大工程 / 文书与档案 | 规划中 | 表结构与界面待接入；侧栏与总览暂不展示，避免点到空页 |
+
+## 许可证
+
+[MIT](LICENSE) © 2026 UrbanSafe contributors。
+
+随仓库分发的第三方内容（Tauri、React、rusqlite、calamine 等依赖，以及 `.skills/` 下两套 Apple HIG 技能）各有其自己的许可，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+## 免责
+
+本项目是内部安全管理台账与文书辅助工具，**不构成对任何工程合规性、安全性的判定或背书**。导出的文书请按所在单位与主管部门的要求复核后使用；数据请自行备份（程序内已提供手动 + 每日自动备份）。

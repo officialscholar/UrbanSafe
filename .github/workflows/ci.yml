@@ -1,0 +1,34 @@
+name: 前端检查
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查 + 构建
+        run: npm run build
+
+      - name: 界面约定自检（R1–R9）
+        run: npm run ui:check
+
+      - name: 前端单测
+        run: npm run test:ui
+
+  # Rust 侧（urbsafe-core）依赖 bundled SQLite 与 native-tls，
+  # 且最终产物是 Windows 便携版，本地 Windows 跑 scripts/rust.ps1 更贴近真实环境，
+  # 这里不重复跑，避免跨平台差异掩盖真实问题。
