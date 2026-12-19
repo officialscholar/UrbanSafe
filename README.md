@@ -189,7 +189,7 @@ UrbanSafePlugins.register({
 
 随仓库分发的第三方内容（Tauri、React、rusqlite、calamine 等依赖，以及 `.skills/` 下两套 Apple HIG 技能）各有其自己的许可，**不受本项目的 AGPL 约束**，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
-> 历史说明：v0.1.1 及更早的发布版按 MIT 授权发布，已获得的授权不可撤销；自 0.1.2 起改为 AGPL-3.0。
+> 历史说明：v0.1.0 / v0.1.1 的发布包已下线（当时按 MIT 发布，已获得的授权不可撤销）；自 0.1.2 起改为 AGPL-3.0。
 
 ## 免责
 
