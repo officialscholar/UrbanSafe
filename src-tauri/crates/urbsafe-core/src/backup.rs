@@ -206,39 +206,6 @@ pub fn media_store_size(db_path: &Path) -> (u64, usize) {
     (bytes, count)
 }
 
-/// 把当前库连同照片另存到指定目录，用于「换一台电脑/拷到 U 盘」。
-/// 目标目录下建 `UrbanSafe-<stamp>\`，里面是 `urbsafe.db` + `photos\`。
-pub fn export_copy(
-    db_path: &Path,
-    conn: &Connection,
-    target_root: &Path,
-    stamp: &str,
-) -> Result<PathBuf> {
-    let target = target_root.join(format!("UrbanSafe-{}", sanitize(stamp)));
-    std::fs::create_dir_all(&target)
-        .map_err(|e| AppError::Invalid(format!("创建目标目录失败：{e}")))?;
-    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
-    std::fs::copy(db_path, target.join("urbsafe.db"))
-        .map_err(|e| AppError::Invalid(format!("复制数据库失败：{e}")))?;
-    let src = photos_dir(db_path);
-    if src.is_dir() {
-        let dst = target.join(crate::media::DIR_NAME);
-        std::fs::create_dir_all(&dst)
-            .map_err(|e| AppError::Invalid(format!("创建照片目录失败：{e}")))?;
-        if let Ok(rd) = std::fs::read_dir(&src) {
-            for entry in rd.flatten() {
-                let path = entry.path();
-                if path.is_file() {
-                    if let Some(n) = path.file_name() {
-                        let _ = std::fs::copy(&path, dst.join(n));
-                    }
-                }
-            }
-        }
-    }
-    Ok(target)
-}
-
 /// 每日首次启动的自动备份：`urbsafe-daily-<YYYYMMDD>.db`，当天已有就跳过。
 /// `date` 由界面按本地时区给（`YYYYMMDD`），后端不猜时区。
 pub fn create_daily(

@@ -87,12 +87,6 @@ export default function BackupTool() {
       return `已打开 ${dir}`;
     });
 
-  const exportHome = () =>
-    run(async () => {
-      const dir = await api.backupExportHome(fileStamp());
-      return `已另存到 ${dir}`;
-    });
-
   const compact = () =>
     run(async () => {
       const freed = await api.dataVacuum();
@@ -162,9 +156,6 @@ export default function BackupTool() {
           <Button variant="primary" onClick={() => void backupNow()} disabled={busy}>
             立即备份
           </Button>
-          <Button onClick={() => void exportHome()} disabled={busy}>
-            另存到「文档」
-          </Button>
           <Button onClick={() => void openDir()} disabled={busy}>
             打开备份文件夹
           </Button>
@@ -175,7 +166,7 @@ export default function BackupTool() {
 
         <p className="backup-foot">
           备份包含数据库与照片：新照片会增量补进备份目录的照片仓库，恢复时自动补回。
-          「另存到文档」是完整副本（库 + 照片），可拷到 U 盘或换电脑使用。
+          换电脑或拷 U 盘时，复制整个程序文件夹即可（库、照片、备份都在里面）。
         </p>
       </div>
 

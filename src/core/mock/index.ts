@@ -1190,9 +1190,6 @@ const mockApi = {
   backupOpenDir: async (): Promise<string> => {
     throw new Error('浏览器预览无法打开资源管理器');
   },
-  backupExportHome: async (): Promise<string> => {
-    throw new Error('浏览器预览不能写本地文件');
-  },
   dataVacuum: async (): Promise<number> => {
     throw new Error('浏览器预览不能压缩数据库');
   },

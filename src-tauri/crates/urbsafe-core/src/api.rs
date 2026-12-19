@@ -140,7 +140,6 @@ pub const COMMANDS: &[CmdSpec] = &[
     spec!("backup_daily", true, "date", "每日备份，date=YYYYMMDD"),
     spec!("backup_restore", true, "name", "预约恢复（重启生效）"),
     spec!("backup_open_dir", false, "", "备份目录（无界面时只返回路径）"),
-    spec!("backup_export_home", true, "stamp", "另存完整副本（库 + 照片）到文档目录"),
     spec!("data_vacuum", true, "", "压缩数据库"),
     spec!("app_restart", false, "", "重启程序（仅界面）"),
 ];
@@ -1011,26 +1010,6 @@ pub fn dispatch(ctx: &Ctx<'_>, name: &str, args: &Value) -> Result<Value, String
                     .map_err(|e| format!("打开备份目录失败：{e}"))?;
             }
             Ok(Value::String(shown_path(&dir)))
-        }
-        /* 另存一份完整副本（库 + 照片）到「文档」目录，用于换电脑/拷 U 盘。
-           和 backups\ 同盘不同命：那是防误操作，这是防整块硬盘没了。 */
-        "backup_export_home" => {
-            let stamp = req_str(args, "stamp")?;
-            let home = std::env::var("USERPROFILE")
-                .or_else(|_| std::env::var("HOME"))
-                .map_err(|_| "读不到用户目录，无法另存".to_string())?;
-            let root = std::path::PathBuf::from(home)
-                .join("Documents")
-                .join("UrbanSafe备份");
-            std::fs::create_dir_all(&root).map_err(|e| format!("创建目录失败：{e}"))?;
-            let target = backup::export_copy(db, conn, &root, &stamp)
-                .map_err(|e| e.to_string())?;
-            if !ctx.headless {
-                let _ = std::process::Command::new("explorer.exe")
-                    .arg(shown_path(&target))
-                    .spawn();
-            }
-            Ok(Value::String(shown_path(&target)))
         }
         "data_vacuum" => Ok(Value::from(
             backup::vacuum(conn, db).map_err(|e| e.to_string())?,

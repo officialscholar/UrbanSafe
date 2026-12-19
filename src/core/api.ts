@@ -518,12 +518,6 @@ export const api = {
   backupOpenDir: (): Promise<string> =>
     isTauri() ? invokeCore<string>('backup_open_dir') : mockApi.backupOpenDir(),
 
-  /** 另存完整副本（库 + 照片）到「文档\UrbanSafe备份」，返回目标目录 */
-  backupExportHome: (stamp: string): Promise<string> =>
-    isTauri()
-      ? invokeCore<string>('backup_export_home', { stamp })
-      : mockApi.backupExportHome(),
-
   /** 返回回收的字节数 */
   dataVacuum: (): Promise<number> =>
     isTauri() ? invokeCore<number>('data_vacuum') : mockApi.dataVacuum(),

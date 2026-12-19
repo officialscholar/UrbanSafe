@@ -948,23 +948,6 @@ fn backup_open_dir(state: tauri::State<'_, AppState>) -> Result<String, String> 
     Ok(shown)
 }
 
-/// 另存完整副本（库 + 照片）到「文档\UrbanSafe备份\UrbanSafe-<stamp>」，
-/// 用于换电脑或拷 U 盘——backups\ 和库同盘，防不了整块硬盘坏掉。
-#[tauri::command(async)]
-fn backup_export_home(state: tauri::State<'_, AppState>, stamp: String) -> Result<String, String> {
-    let home = std::env::var("USERPROFILE")
-        .or_else(|_| std::env::var("HOME"))
-        .map_err(|_| "读不到用户目录，无法另存".to_string())?;
-    let root = PathBuf::from(home).join("Documents").join("UrbanSafe备份");
-    std::fs::create_dir_all(&root).map_err(|e| format!("创建目录失败：{e}"))?;
-    let conn = state.conn.lock().map_err(|e| e.to_string())?;
-    let target = backup::export_copy(&state.db_path, &conn, &root, &stamp)
-        .map_err(|e| e.to_string())?;
-    let shown = target.to_string_lossy().to_string();
-    let shown = shown.strip_prefix(r"\\?\").unwrap_or(&shown).to_string();
-    Ok(shown)
-}
-
 /// 压缩数据库（VACUUM），返回回收的字节数
 #[tauri::command(async)]
 fn data_vacuum(state: tauri::State<'_, AppState>) -> Result<u64, String> {
@@ -1342,7 +1325,6 @@ fn main() {
             backup_daily,
             backup_restore,
             backup_open_dir,
-            backup_export_home,
             data_vacuum,
             app_restart
         ])
