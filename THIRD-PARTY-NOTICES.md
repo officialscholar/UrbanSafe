@@ -25,7 +25,6 @@ UrbanSafe 本体以 **AGPL-3.0-or-later** 发布（见 [LICENSE](LICENSE)）。�
 | `.skills/apple-hig-designer/` | Apple HIG 界面规格与代码模板 | MIT，Copyright (c) 2024 Apple HIG Designer Contributors（见该目录 `LICENSE`） |
 | `.skills/apple-hig-reference/` | Apple HIG 条文库（14 分册） | 随项目引入时声明为 MIT 的第三方整理库；该目录未随附许可文件，**条文原文版权归 Apple Inc.** |
 | `plugins/doc-list/source/` | 工程资料清单源文件 | 公开的工程资料归档目录整理，仅作检索用途 |
-| `标准产物/` | 房建市政工程项目概况表标准样式说明 | 依据住建部门公开的项目资料归档要求整理 |
 
 > Apple HIG 条文本身的知识产权归 Apple Inc. 所有；`.skills/` 下的技能是第三方按 MIT 发布的整理版本，条文原文引用请以 [Apple 官方文档](https://developer.apple.com/design/human-interface-guidelines) 为准。
 
