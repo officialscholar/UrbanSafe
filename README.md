@@ -1,10 +1,10 @@
 # UrbanSafe
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
 
 房屋市政工程安全管理工具合集。一套共同的数据底座，每个工具一个独立界面，基于底座持续扩展。
 
-**最新版本 v0.1.1** · [下载便携版](https://github.com/officialscholar/UrbanSafe/releases/download/v0.1.1/UrbanSafe_0.1.1_portable.zip) · [发布记录](https://github.com/officialscholar/UrbanSafe/releases)
+**最新版本 v0.1.2** · [下载便携版](https://github.com/officialscholar/UrbanSafe/releases/download/v0.1.2/UrbanSafe_0.1.2_portable.zip) · [发布记录](https://github.com/officialscholar/UrbanSafe/releases)
 
 - 桌面端：Tauri 2（Rust + WebView2）
 - 前端：React 18 + TypeScript + Vite
@@ -17,7 +17,7 @@
 ```
 UrbanSafe/
 ├─ AGENTS.md                 项目约定（界面依据、自查清单、构建命令）
-├─ LICENSE                   MIT
+├─ LICENSE                   AGPL-3.0（GNU Affero 通用公共许可证第 3 版）
 ├─ CHANGELOG.md              版本更新记录
 ├─ CONTRIBUTING.md           参与贡献须知
 ├─ THIRD-PARTY-NOTICES.md    第三方组件与资料许可
@@ -177,9 +177,18 @@ UrbanSafePlugins.register({
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 UrbanSafe contributors。
+[GNU Affero 通用公共许可证第 3 版](LICENSE)（AGPL-3.0-or-later）© 2026 UrbanSafe contributors。
 
-随仓库分发的第三方内容（Tauri、React、rusqlite、calamine 等依赖，以及 `.skills/` 下两套 Apple HIG 技能）各有其自己的许可，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+- **可以**自由使用、修改、分发，商业使用也可以；
+- **要求**：分发程序（含修改版）时须一并提供完整对应源码，或按 AGPL 规定给出获取源码的书面承诺；修改版须同样以 AGPL 发布；
+- **网络条款**：如果有人把本程序或其修改版改成联网服务供他人使用，也必须向使用者提供源码；
+- **无担保**：按现状提供，作者不承担使用后果。
+
+本仓库即对应源码：<https://github.com/officialscholar/UrbanSafe>。发布版（`release\UrbanSafe_<版本>_portable.zip`）与该地址上的同版本 tag 一一对应。
+
+随仓库分发的第三方内容（Tauri、React、rusqlite、calamine 等依赖，以及 `.skills/` 下两套 Apple HIG 技能）各有其自己的许可，**不受本项目的 AGPL 约束**，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+> 历史说明：v0.1.1 及更早的发布版按 MIT 授权发布，已获得的授权不可撤销；自 0.1.2 起改为 AGPL-3.0。
 
 ## 免责
 

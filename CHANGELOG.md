@@ -2,6 +2,23 @@
 
 版本号同时写在 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 与两个 crate 的 `Cargo.toml` 里，发布时五处一起改。
 
+## 0.1.2 — 未发布
+
+**授权变更**
+
+- 项目协议由 MIT 改为 **AGPL-3.0-or-later**：允许使用、修改、商业使用，但分发（含改造后分发）必须提供完整对应源码；把改造版做成联网服务供他人使用时，也须向使用者提供源码。
+- v0.1.1 及更早的发布版仍按 MIT 授权（已授予的权利不可撤销），自 0.1.2 起生效。
+- 新增 `THIRD-PARTY-NOTICES.md`，说明随仓库分发的第三方内容（Tauri / React / rusqlite / calamine / `.skills/` 两套 HIG 技能）保持各自许可，不受本项目 AGPL 约束。
+
+**界面**
+
+- 「软件更新」面板底部增加法律声明区：版本、AGPL-3.0、源码地址、无担保声明，满足 AGPL 对交互界面「适当法律告示」的要求。
+
+**工程**
+
+- `package.json`、三处 `Cargo.toml` 补 `license = "AGPL-3.0-or-later"`。
+- 便携包内新增 `LICENSE` 与 `THIRD-PARTY-NOTICES.md`，`使用说明.txt` 补充源码获取方式。
+
 ## 0.1.1 — 2026-12-19
 
 **新增**

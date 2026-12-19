@@ -10,6 +10,8 @@ import { Button, Sheet } from './index';
      （便携版的 data\ 里是用户的库和照片，热替换一定会冲数据，这里不碰） */
 
 const REPO_URL = 'https://github.com/officialscholar/UrbanSafe/releases';
+const SOURCE_URL = 'https://github.com/officialscholar/UrbanSafe';
+const LICENSE_URL = 'https://github.com/officialscholar/UrbanSafe/blob/main/LICENSE';
 
 type Phase = 'idle' | 'checking' | 'done' | 'error';
 type DL = 'idle' | 'busy' | 'done' | 'error';
@@ -224,6 +226,23 @@ export function UpdateCheck() {
               )}
             </>
           ) : null}
+
+          {/* AGPL 第 5 条要求交互界面显示「适当法律告示」：版权、无担保、许可类型与副本获取方式。
+              放在面板底部常驻，不随检查结果变化——查不到网也该看得到。 */}
+          <div className="update-legal">
+            <div>
+              UrbanSafe {info?.current ?? ''} · AGPL-3.0-or-later · © 2026 UrbanSafe contributors
+            </div>
+            <div>本程序按 AGPL-3.0 提供，不附带任何担保（NO WARRANTY）。</div>
+            <div className="update-legal-links">
+              <button type="button" className="update-legal-link" onClick={() => void api.openUrl(SOURCE_URL)}>
+                源码仓库
+              </button>
+              <button type="button" className="update-legal-link" onClick={() => void api.openUrl(LICENSE_URL)}>
+                查看许可证
+              </button>
+            </div>
+          </div>
         </Sheet>
       ) : null}
     </>

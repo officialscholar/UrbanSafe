@@ -20,6 +20,12 @@ npm run test:ui      # 前端纯函数单测
 
 动了 Rust 代码再跑 `npm run core:check`；Rust 构建要走 `pwsh -File scripts/rust.ps1 "<cargo 子命令>"`（脚本会把 MinGW gcc 加进 PATH）。
 
+## 许可
+
+本项目以 [AGPL-3.0-or-later](LICENSE) 发布。**提交 PR 即表示你同意：你贡献的代码按 AGPL-3.0-or-later 授权给本项目及其下游使用者，且你有权这样做**（例如不是从别处拷来的、没有雇主或第三方的权利限制）。不接受这条请不要提 PR——这不是形式，是以后能不能继续变更授权的前提。
+
+第三方组件仍按其自身许可分发，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
 ## 几条硬规矩
 
 - **不改导出产物**：检查记录三件套、违约处罚单、隐患台账 CSV 的版式、字段、内容结构与笔数一律不许动。加信息只能加旁路结构（新表、新列、界面新控件）。详见 AGENTS.md 第七节。

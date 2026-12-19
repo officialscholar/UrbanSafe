@@ -220,6 +220,53 @@ select {
   overflow-wrap: anywhere;
 }
 
+/* 法律告示（AGPL 第 5 条）：面板底部常驻，字号降到脚注，不抢更新信息。
+   颜色用 primary 而不是 tertiary/secondary：实测 tertiary 浅色只有 1.7:1、
+   secondary 只有 3.44:1，13px 下都读不清；这段是「必须可读的告示」，
+   不是装饰，按正文对比度 4.5:1 处理。链接沿用全局系统蓝并常驻下划线，
+   保证不靠颜色也能分辨。 */
+.update-legal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--separator);
+  color: var(--label-primary);
+  font-size: var(--text-footnote);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 两个入口固定成一组，不与声明文字挤在同一行里被拆散 */
+.update-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.update-legal-link {
+  appearance: none;
+  border: 0;
+  padding: 2px 0;
+  background: none;
+  color: var(--system-blue);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.update-legal-link:hover { text-decoration-thickness: 2px; }
+
+.update-legal-link:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
 /* 检查中的转圈：只转 0.9 秒一圈，reduced-motion 下改成静默文字提示 */
 .update-spin {
   width: 14px;

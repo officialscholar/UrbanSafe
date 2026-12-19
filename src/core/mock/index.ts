@@ -1604,9 +1604,9 @@ const mockApi = {
   },
 
   /* 软件更新：预览环境不联网，只把「当前版本」演出来 */
-  appVersion: async (): Promise<string> => '0.1.0',
+  appVersion: async (): Promise<string> => '0.1.2',
   updateCheck: async (): Promise<UpdateInfo> => ({
-    current: '0.1.0',
+    current: '0.1.2',
     latest: null,
     has_update: false,
     note: '浏览器预览不联网，检查更新请在桌面端使用',

@@ -122,6 +122,13 @@ Section "UrbanSafe 主程序" SecMain
   !if /FileExists "${SRCDIR}\WebView2Loader.dll"
     File "/oname=WebView2Loader.dll" "${SRCDIR}\WebView2Loader.dll"
   !endif
+  ; AGPL 要求分发时随附许可证与第三方声明（便携目录里已由 make-portable.ps1 放好）
+  !if /FileExists "${SRCDIR}\LICENSE"
+    File "/oname=LICENSE" "${SRCDIR}\LICENSE"
+  !endif
+  !if /FileExists "${SRCDIR}\THIRD-PARTY-NOTICES.md"
+    File "/oname=THIRD-PARTY-NOTICES.md" "${SRCDIR}\THIRD-PARTY-NOTICES.md"
+  !endif
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\UrbanSafe"

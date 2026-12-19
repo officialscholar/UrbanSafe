@@ -1,6 +1,7 @@
 ﻿<#
   生成便携版（免安装）压缩包：release\UrbanSafe_<版本>_portable.zip
-  包内有：UrbanSafe.exe、WebView2Loader.dll、urbsafe-cli.exe、plugins\、使用说明.txt
+  包内有：UrbanSafe.exe、WebView2Loader.dll、urbsafe-cli.exe、plugins\、knowledge\、
+          LICENSE、THIRD-PARTY-NOTICES.md、使用说明.txt
   数据在首次运行时自动建到 exe 同目录的 data\（见 tauri.conf.json 的 appDirectoriesOverride）
 
   用法：
@@ -55,10 +56,20 @@ if (Test-Path -LiteralPath $cliExe) {
 }
 
 # 插件：仓库根的 plugins\ 整个搬进包里，放进去就在导航出现，不用重编 exe
+# 例外：以 _ 开头的目录（如 _backup）是本地备份/停用插件，属于开发机内部物件，不进发布包
 $pluginSrc = Join-Path $root 'plugins'
 if (Test-Path -LiteralPath $pluginSrc) {
-  Copy-Item -LiteralPath $pluginSrc -Destination (Join-Path $stage 'plugins') -Recurse -Force
-  Write-Host ("[插件] 已带上 " + ((Get-ChildItem -LiteralPath $pluginSrc -Directory).Name -join '、')) -ForegroundColor Cyan
+  $pluginDst = Join-Path $stage 'plugins'
+  New-Item -ItemType Directory -Path $pluginDst -Force | Out-Null
+  $shipped = @()
+  foreach ($dir in Get-ChildItem -LiteralPath $pluginSrc -Directory | Where-Object { $_.Name -notlike '_*' }) {
+    Copy-Item -LiteralPath $dir.FullName -Destination (Join-Path $pluginDst $dir.Name) -Recurse -Force
+    $shipped += $dir.Name
+  }
+  foreach ($file in Get-ChildItem -LiteralPath $pluginSrc -File) {
+    Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $pluginDst $file.Name) -Force
+  }
+  Write-Host ("[插件] 已带上 " + ($shipped -join '、')) -ForegroundColor Cyan
 } else {
   New-Item -ItemType Directory -Path (Join-Path $stage 'plugins') -Force | Out-Null
 }
@@ -72,6 +83,19 @@ if (Test-Path -LiteralPath $kbSrc) {
 } else {
   New-Item -ItemType Directory -Path (Join-Path $stage 'knowledge') -Force | Out-Null
 }
+
+# 许可：AGPL 第 4/6 条——分发二进制必须随附许可证，并让拿到程序的人知道去哪儿取对应源码。
+# 少带这两份，别人转发这个压缩包就是不合规分发。
+foreach ($legal in @('LICENSE', 'THIRD-PARTY-NOTICES.md')) {
+  $src = Join-Path $root $legal
+  if (Test-Path -LiteralPath $src) {
+    Copy-Item -LiteralPath $src -Destination (Join-Path $stage $legal) -Force
+  } else {
+    Write-Host "[许可] 缺少 $legal，打包中止" -ForegroundColor Red
+    exit 1
+  }
+}
+Write-Host '[许可] 已带上 LICENSE 与 THIRD-PARTY-NOTICES.md' -ForegroundColor Cyan
 
 $readme = @"
 UrbanSafe v$version · 便携版（免安装）
@@ -104,10 +128,21 @@ data\ 里只放你的数据：urbsafe.db（台账）、photos\（照片）、bac
    urbsafe-cli.exe --cmd hazard_ledger            读隐患台账
    写命令会自动留快照 data\agent-backups\、留审计 data\agent-log.jsonl。
 
-四、文件清单
+四、许可与源码
+本程序以 GNU Affero 通用公共许可证第 3 版（AGPL-3.0-or-later）发布，详见同目录 LICENSE。
+你可以自由使用、修改、分发（含商业使用），但分发（含修改版）时必须一并提供完整对应源码，
+或按 AGPL 规定作出书面承诺；把修改版做成联网服务供他人使用时，也须向使用者提供源码。
+本程序不附带任何担保（NO WARRANTY），作者不承担使用后果。
+
+对应源码：https://github.com/officialscholar/UrbanSafe （与发布包同版本 tag 对应）
+随包第三方组件（Tauri / React / SQLite 等）仍按其自身许可分发，见 THIRD-PARTY-NOTICES.md。
+
+五、文件清单
 UrbanSafe.exe          主程序
 urbsafe-cli.exe        命令行（无界面，给脚本 / agent 用；不需要可以删）
 WebView2Loader.dll     运行库加载器（必需）
+LICENSE                许可证（AGPL-3.0，转发时必须保留）
+THIRD-PARTY-NOTICES.md 第三方组件与资料许可
 plugins\               插件目录（每个文件夹一个工具，删除即停用；见 docs\插件开发指南.md）
 knowledge\             自己的 markdown 资料架（「知识合集」工具读这里，只读不改）
 data\                  数据目录（首次运行自动生成）
