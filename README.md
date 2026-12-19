@@ -17,7 +17,8 @@
 ```
 UrbanSafe/
 ├─ AGENTS.md                 项目约定（界面依据、自查清单、构建命令）
-├─ LICENSE                   AGPL-3.0（GNU Affero 通用公共许可证第 3 版）
+├─ LICENSE                   AGPL-3.0 全文（GNU Affero 通用公共许可证第 3 版）
+├─ NOTICE                    版权人、许可声明与源码地址
 ├─ CHANGELOG.md              版本更新记录
 ├─ CONTRIBUTING.md           参与贡献须知
 ├─ THIRD-PARTY-NOTICES.md    第三方组件与资料许可
@@ -184,7 +185,7 @@ UrbanSafePlugins.register({
 - **网络条款**：如果有人把本程序或其修改版改成联网服务供他人使用，也必须向使用者提供源码；
 - **无担保**：按现状提供，作者不承担使用后果。
 
-本仓库即对应源码：<https://github.com/officialscholar/UrbanSafe>。发布版（`release\UrbanSafe_<版本>_portable.zip`）与该地址上的同版本 tag 一一对应。
+本仓库即对应源码：<https://github.com/officialscholar/UrbanSafe>。发布版（`release\UrbanSafe_<版本>_portable.zip`）与该地址上的同版本 tag 一一对应。版权人、许可声明与源码地址另见 [NOTICE](NOTICE)。
 
 随仓库分发的第三方内容（Tauri、React、rusqlite、calamine 等依赖，以及 `.skills/` 下两套 Apple HIG 技能）各有其自己的许可，**不受本项目的 AGPL 约束**，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 

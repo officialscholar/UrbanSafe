@@ -86,7 +86,7 @@ if (Test-Path -LiteralPath $kbSrc) {
 
 # 许可：AGPL 第 4/6 条——分发二进制必须随附许可证，并让拿到程序的人知道去哪儿取对应源码。
 # 少带这两份，别人转发这个压缩包就是不合规分发。
-foreach ($legal in @('LICENSE', 'THIRD-PARTY-NOTICES.md')) {
+foreach ($legal in @('LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md')) {
   $src = Join-Path $root $legal
   if (Test-Path -LiteralPath $src) {
     Copy-Item -LiteralPath $src -Destination (Join-Path $stage $legal) -Force
@@ -141,7 +141,8 @@ data\ 里只放你的数据：urbsafe.db（台账）、photos\（照片）、bac
 UrbanSafe.exe          主程序
 urbsafe-cli.exe        命令行（无界面，给脚本 / agent 用；不需要可以删）
 WebView2Loader.dll     运行库加载器（必需）
-LICENSE                许可证（AGPL-3.0，转发时必须保留）
+LICENSE                许可证全文（AGPL-3.0，转发时必须保留）
+NOTICE                 版权人、许可声明与源码地址
 THIRD-PARTY-NOTICES.md 第三方组件与资料许可
 plugins\               插件目录（每个文件夹一个工具，删除即停用；见 docs\插件开发指南.md）
 knowledge\             自己的 markdown 资料架（「知识合集」工具读这里，只读不改）

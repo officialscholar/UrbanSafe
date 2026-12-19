@@ -33,9 +33,10 @@ UrbanSafe 本体以 **AGPL-3.0-or-later** 发布（见 [LICENSE](LICENSE)）。�
 
 AGPL 的要求是「给二进制就得给对应源码」。因此转发便携版压缩包时，请至少保留：
 
-1. `LICENSE`（AGPL 全文 + 本项目的版权与源码地址声明）；
-2. 本文件（第三方许可与归属）；
-3. 源码获取方式——本仓库 <https://github.com/officialscholar/UrbanSafe>，与发布包同版本 tag 对应。
+1. `LICENSE`（AGPL-3.0 官方全文，不含任何附加条款）；
+2. `NOTICE`（本项目的版权人、许可选择与源码地址）；
+3. 本文件（第三方许可与归属）；
+4. 源码获取方式——本仓库 <https://github.com/officialscholar/UrbanSafe>，与发布包同版本 tag 对应。
 
 只把 `UrbanSafe.exe` 单独拷给别人，严格说不满足 AGPL 的源码提供义务。
 

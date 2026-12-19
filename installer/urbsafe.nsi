@@ -126,6 +126,9 @@ Section "UrbanSafe 主程序" SecMain
   !if /FileExists "${SRCDIR}\LICENSE"
     File "/oname=LICENSE" "${SRCDIR}\LICENSE"
   !endif
+  !if /FileExists "${SRCDIR}\NOTICE"
+    File "/oname=NOTICE" "${SRCDIR}\NOTICE"
+  !endif
   !if /FileExists "${SRCDIR}\THIRD-PARTY-NOTICES.md"
     File "/oname=THIRD-PARTY-NOTICES.md" "${SRCDIR}\THIRD-PARTY-NOTICES.md"
   !endif

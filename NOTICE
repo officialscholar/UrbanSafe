@@ -1,0 +1,23 @@
+UrbanSafe — 房屋市政工程安全管理工具合集
+Copyright (C) 2026 UrbanSafe contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+Corresponding source code: <https://github.com/officialscholar/UrbanSafe>
+发布包的版本号与该仓库的同名 tag 一一对应。
+
+Third-party components remain under their own licenses; see
+THIRD-PARTY-NOTICES.md. 其中 `.skills/apple-hig-designer` 与
+`.skills/apple-hig-reference` 是第三方以 MIT 发布的技能，
+Apple HIG 条文本身的著作权归 Apple Inc.，不受本项目的 AGPL 约束。
