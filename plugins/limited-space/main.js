@@ -25,8 +25,15 @@
   'use strict';
 
   var PLUGIN_ID = 'limited-space';
-  var KEY = 'items';
+  /* 存储分三类键：
+   *   ident/<工程id> —— 识别台账，每个工程一套（换工程不该看到别人的有限空间）
+   *   supply         —— 应急物资台账，全工程共用一套（物资配置是同一套标准）
+   *   config         —— 表格设置，全工程共用一套（列宽/显隐调一次就够）
+   * 老版本把三样都塞在 items 一个键里，首次启动自动搬出来。 */
+  var LEGACY = 'items';
   var CFG = 'config';
+  var SUPPLY = 'supply';
+  var IDENT_PREFIX = 'ident/';
   var OUT_CATEGORY = '有限空间';
 
   /* ---------------- 类型清单 ---------------- */
@@ -792,6 +799,12 @@
       var msgTimer = 0;
       var meta = { project: ctx.project.name || '', company: '' };
 
+      /* 识别台账按工程分开存；应急物资与表格设置全工程共用 */
+      var pid = (ctx.project && ctx.project.id) || 'default';
+      function identKey() {
+        return IDENT_PREFIX + pid;
+      }
+
       function curLedger() {
         return LEDGERS.filter(function (l) {
           return l.key === cur;
@@ -884,6 +897,7 @@
         '<div class="ls">' +
         '  <div class="ls-bar">' +
         '    <span class="ls-tabs" data-tabs></span>' +
+        '    <span class="ls-proj" data-proj></span>' +
         '    <span class="ls-count" data-count></span>' +
         '    <span class="ls-saved" data-saved aria-live="polite"></span>' +
         '    <span class="ls-acts">' +
@@ -940,6 +954,7 @@
       var emptyEl = $('[data-empty]');
       var emptyT = $('[data-empty-t]');
       var countEl = $('[data-count]');
+      var projEl = $('[data-proj]');
       var msgEl = $('[data-msg]');
       var menuEl = $('[data-menu]');
       var menuBtn = $('[data-act="menu"]');
@@ -1003,13 +1018,18 @@
       }
 
       /* 表格设置改过就置 true，下次落盘顺带把 config 写一次；
-         纯编辑行不重复写设置（设置和行分两个键，理由见文件头） */
+         纯编辑行不重复写设置（设置和行分三个键，理由见文件头） */
       var dirtyCfg = false;
 
       function writeNow() {
         saveTimer = 0;
         markDirty();
-        var jobs = [ctx.data.set(KEY, dumpItems())];
+        /* 两张台账各写各的键：识别台账挂当前工程，应急物资全工程共用。
+           都写一遍而不是只写当前页——切页后 250ms 内改的另一张表不能漏。 */
+        var jobs = [
+          ctx.data.set(identKey(), dumpRows('ident')),
+          ctx.data.set(SUPPLY, dumpRows('supply')),
+        ];
         if (dirtyCfg) jobs.push(ctx.data.set(CFG, dumpCfg()));
         Promise.all(jobs)
           .then(function () {
@@ -1042,13 +1062,62 @@
         if (document.hidden) flush();
       });
 
-      /** 行数据：{ v:4, I:{ident:[…], supply:[…]} } */
-      function dumpItems() {
-        var o = { v: 4, I: {} };
-        LEDGERS.forEach(function (l) {
-          o.I[l.key] = state[l.key].items;
+      /** 一张台账的行：{ v:1, rows:[…] } */
+      function dumpRows(lkey) {
+        return JSON.stringify({ v: 1, rows: state[lkey].items });
+      }
+
+      /** 读一张台账的行。也认最早的裸数组（v1） */
+      function applyRows(lkey, raw) {
+        if (!raw) return false;
+        var o = null;
+        try {
+          o = JSON.parse(raw);
+        } catch (e) {
+          console.warn('有限空间：' + lkey + ' 台账数据解析失败，按空台账处理', e);
+          return false;
+        }
+        var arr = Array.isArray(o) ? o : o && Array.isArray(o.rows) ? o.rows : null;
+        if (!arr) return false;
+        state[lkey].items = arr.filter(function (x) {
+          return x && typeof x === 'object';
         });
-        return JSON.stringify(o);
+        return true;
+      }
+
+      /** 老版本的单键 items：把两张表的数据和设置一起挑出来，交给迁移 */
+      function readLegacy(raw) {
+        if (!raw) return null;
+        var o = null;
+        try {
+          o = JSON.parse(raw);
+        } catch (e) {
+          return null;
+        }
+        if (!o) return null;
+        /* v1：只有一个裸数组（识别台账） */
+        if (Array.isArray(o)) {
+          return { ident: o, supply: null, L: null, v: 1 };
+        }
+        /* v3 及更早：{ v:3, L:{ident:{items,cols,…}} } */
+        if (o.L && !o.I) {
+          var out = { ident: null, supply: null, L: o.L, v: Number(o.v || 2) };
+          ['ident', 'supply'].forEach(function (k) {
+            var s = o.L[k];
+            if (s && Array.isArray(s.items)) out[k] = s.items;
+          });
+          return out;
+        }
+        /* v4：{ v:4, I:{ident:[…], supply:[…]} } */
+        if (o.I) {
+          return {
+            ident: Array.isArray(o.I.ident) ? o.I.ident : null,
+            supply: Array.isArray(o.I.supply) ? o.I.supply : null,
+            L: null,
+            v: 4,
+          };
+        }
+        return null;
       }
 
       /** 表格设置：{ v:1, L:{ident:{cols,sort,filter}, supply:{…}} } —— 列序、列宽、显隐都在这 */
@@ -1094,49 +1163,6 @@
           }
         });
         return out;
-      }
-
-      /** 读行数据。老版本把设置也塞在这一个键里，顺手把那段挑出来交给迁移用 */
-      function applySavedItems(raw) {
-        if (!raw) return null;
-        var o = null;
-        try {
-          o = JSON.parse(raw);
-        } catch (e) {
-          console.warn('有限空间：台账数据解析失败，按空台账处理', e);
-          return null;
-        }
-        /* 最早的版本只存了一个数组（识别台账） */
-        if (Array.isArray(o)) {
-          state.ident.items = o.filter(function (x) {
-            return x && typeof x === 'object';
-          });
-          return null;
-        }
-        if (!o || !o.I) {
-          /* v3 及更早：{ v:3, L:{ident:{items,cols,sort,filter}} } */
-          if (o && o.L) {
-            LEDGERS.forEach(function (l) {
-              var s = o.L[l.key];
-              if (s && Array.isArray(s.items)) {
-                state[l.key].items = s.items.filter(function (x) {
-                  return x && typeof x === 'object';
-                });
-              }
-            });
-            return { L: o.L, v: Number(o.v || 2) };
-          }
-          return null;
-        }
-        LEDGERS.forEach(function (l) {
-          var arr = o.I[l.key];
-          if (Array.isArray(arr)) {
-            state[l.key].items = arr.filter(function (x) {
-              return x && typeof x === 'object';
-            });
-          }
-        });
-        return null;
       }
 
       /** 读表格设置。返回 false 表示这个键还不存在（需要从老数据迁移） */
@@ -1372,6 +1398,17 @@
         var nReal = rowsForExport(shown, cs).length;
         var lg = curLedger();
         countEl.textContent = nReal ? '共 ' + nReal + ' ' + lg.unit : '';
+        /* 两套台账口径不同，写在工具条上，换工程时一眼看得出当前这套属于谁 */
+        if (projEl) {
+          projEl.textContent =
+            cur === 'ident'
+              ? (ctx.project.name || '当前工程') + ' ·'
+              : '全工程共用 ·';
+          projEl.title =
+            cur === 'ident'
+              ? '识别台账按工程分开记录：' + (ctx.project.name || '')
+              : '应急物资台账所有工程共用同一套';
+        }
         var flt = state[cur].filter || {};
         var filtering = !!(flt.k && String(flt.kw || '').trim());
         emptyT.textContent = filtering
@@ -1947,22 +1984,53 @@
       };
       return Promise.all([
         ctx.data
-          .get(KEY)
-          .then(function (raw) {
-            var legacy = applySavedItems(raw);
-            return ctx.data.get(CFG).then(function (craw) {
-              var hasCfg = applySavedCfg(craw);
-              if (!hasCfg && legacy) {
-                /* v3 及更早把表格设置跟行存在一个键里：第一次读到就搬进 config 键 */
-                applyCfgObject(legacy.L, legacy.v);
-                dirtyCfg = true;
-              }
-              paint();
-              /* 迁移过（列宽或键拆分）就立刻落库一次，别每次启动重算 */
-              if (state.__migratedPw || dirtyCfg) {
-                state.__migratedPw = false;
-                save();
-              }
+          .get(identKey())
+          .then(function (identRaw) {
+            return ctx.data.get(SUPPLY).then(function (supplyRaw) {
+              var hasIdent = applyRows('ident', identRaw);
+              var hasSupply = applyRows('supply', supplyRaw);
+              return ctx.data.get(CFG).then(function (craw) {
+                var hasCfg = applySavedCfg(craw);
+                /* 三个新键都没有 → 老版本的单键 items 需要搬一次 */
+                return ctx.data.get(LEGACY).then(function (lraw) {
+                  var leg = readLegacy(lraw);
+                  var moved = false;
+                  if (leg) {
+                    if (!hasIdent && leg.ident && leg.ident.length) {
+                      state.ident.items = leg.ident.filter(function (x) {
+                        return x && typeof x === 'object';
+                      });
+                      moved = true;
+                    }
+                    if (!hasSupply && leg.supply && leg.supply.length) {
+                      state.supply.items = leg.supply.filter(function (x) {
+                        return x && typeof x === 'object';
+                      });
+                      moved = true;
+                    }
+                    if (!hasCfg && leg.L) {
+                      applyCfgObject(leg.L, leg.v);
+                      dirtyCfg = true;
+                    }
+                  }
+                  paint();
+                  if (state.__migratedPw) {
+                    state.__migratedPw = false;
+                    dirtyCfg = true;
+                  }
+                  if (moved || dirtyCfg) {
+                    writeNow();
+                    /* 老键只剩一份过期副本：清空结构，标记已搬走（不删键，免得看起来像数据丢了） */
+                    if (moved) ctx.data.set(LEGACY, '{"v":5,"moved":true}').catch(function () {});
+                    if (moved && leg && leg.ident && leg.ident.length) {
+                      say(
+                        '识别台账原有 ' + leg.ident.length + ' 行已归入当前工程「' +
+                          (ctx.project.name || '未命名') + '」，其他工程从空白开始',
+                      );
+                    }
+                  }
+                });
+              });
             });
           })
           .catch(function (e) {

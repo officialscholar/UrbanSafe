@@ -60,6 +60,16 @@
   outline-offset: 1px;
 }
 
+/* 当前这套台账属于谁：识别台账显示工程名，应急物资显示「全工程共用」 */
+.ls-proj {
+  font-size: var(--text-footnote, 12px);
+  color: var(--label-secondary);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ls-count {
   font-size: var(--text-footnote, 12px);
   color: var(--label-secondary);
