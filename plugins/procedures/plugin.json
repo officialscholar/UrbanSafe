@@ -9,5 +9,11 @@
   "style": "style.css",
   "order": 30,
   "api": 1,
-  "allow": ["basicData", "signatureList", "saveBinaryExport", "savePdfExport"]
+  "allow": [
+    "basicData",
+    "signatureList",
+    "saveBinaryExport",
+    "savePdfExport",
+    "openExportsDir"
+  ]
 }

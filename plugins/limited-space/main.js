@@ -787,6 +787,10 @@
     );
   };
   var ICON_CHEV = SVG('<path d="M6 9.5l6 6 6-6"/>');
+  /* 「导出文件夹」用它，与宿主 .chip-btn 的文件夹图标同形 */
+  var ICON_FOLDER = SVG(
+    '<path d="M3.2 7.1c0-1 .8-1.8 1.8-1.8h4.1c.55 0 1.07.25 1.4.7l1 1.3c.34.44.86.7 1.4.7h6.9c1 0 1.8.8 1.8 1.8v7.6c0 1-.8 1.8-1.8 1.8H5c-1 0-1.8-.8-1.8-1.8V7.1Z"/>'
+  );
 
   UrbanSafePlugins.register({
     id: PLUGIN_ID,
@@ -903,6 +907,9 @@
         '    <span class="ls-acts">' +
         '      <button type="button" class="ls-btn" data-act="add">＋ 新增</button>' +
         '      <button type="button" class="ls-btn" data-act="cols" aria-expanded="false">表格设置</button>' +
+        '      <button type="button" class="ls-chip" data-act="open-dir" title="打开导出文件夹" aria-label="打开导出文件夹">' +
+        ICON_FOLDER +
+        '<span>导出文件夹</span></button>' +
         '      <span class="ls-menu-wrap">' +
         '        <button type="button" class="ls-btn is-primary" data-act="menu" aria-expanded="false">导出' +
         ICON_CHEV +
@@ -910,7 +917,6 @@
         '        <span class="ls-menu" data-menu hidden>' +
         '          <button type="button" data-act="docx">Word（.docx）</button>' +
         '          <button type="button" data-act="pdf">PDF</button>' +
-        '          <button type="button" data-act="open-dir">打开导出文件夹</button>' +
         '        </span>' +
         '      </span>' +
         '    </span>' +

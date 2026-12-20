@@ -9,5 +9,9 @@
   "style": "style.css",
   "order": 29,
   "api": 1,
-  "allow": ["saveBinaryExport", "savePdfExport"]
+  "allow": [
+    "saveBinaryExport",
+    "savePdfExport",
+    "openExportsDir"
+  ]
 }

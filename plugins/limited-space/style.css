@@ -132,6 +132,46 @@
   opacity: 0.7;
 }
 
+/* 「导出文件夹」：与宿主 .chip-btn 同规格（32px 胶囊 + 细边 + 文件夹图标），
+   位置和其他工具的 ExportsButton 一样，跟在左侧控件后面，不塞进导出菜单 */
+.ls-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+  height: 32px;
+  padding: 0 var(--space-3, 12px);
+  border: 1px solid var(--separator-opaque, var(--separator));
+  border-radius: 999px;
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: var(--text-footnote, 12px);
+  font-weight: var(--font-weight-medium, 500);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 160ms var(--ease-out, ease-out), border-color 160ms var(--ease-out, ease-out);
+}
+
+.ls-chip:hover {
+  background: var(--fill-quaternary);
+  border-color: var(--separator);
+}
+
+.ls-chip:active {
+  transform: scale(0.98);
+}
+
+.ls-chip:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 2px;
+}
+
+.ls-chip svg {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+
 .ls-btn.is-primary {
   background: var(--system-blue);
   border-color: transparent;

@@ -32,6 +32,10 @@
   var ICON_CHEV = SVG('<path d="M6 9.5l6 6 6-6"/>');
   var ICON_REDO = SVG('<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4.5V11h-6.5"/>');
   var ICON_PEN = SVG('<path d="M15.5 4.5a2.2 2.2 0 0 1 3.1 3.1L7.6 18.6l-4 1 1-4z"/><path d="M14 6l4 4"/>');
+  /* 「导出文件夹」用它，与宿主 .chip-btn 的文件夹图标同形 */
+  var ICON_FOLDER = SVG(
+    '<path d="M3.2 7.1c0-1 .8-1.8 1.8-1.8h4.1c.55 0 1.07.25 1.4.7l1 1.3c.34.44.86.7 1.4.7h6.9c1 0 1.8.8 1.8 1.8v7.6c0 1-.8 1.8-1.8 1.8H5c-1 0-1.8-.8-1.8-1.8V7.1Z"/>'
+  );
 
   /* ---------------- 小工具 ---------------- */
 
@@ -1151,6 +1155,9 @@
         '    <input class="input proc-search" data-search placeholder="搜索工种 / 设备 / 条文" aria-label="搜索规程">' +
         '    <span class="proc-count" data-count></span>' +
         '    <button type="button" class="btn btn-quiet btn-sm" data-act="new">+ 新增规程</button>' +
+        '    <button type="button" class="proc-chip" data-act="open-dir" title="打开导出文件夹" aria-label="打开导出文件夹">' +
+        ICON_FOLDER +
+        '<span>导出文件夹</span></button>' +
         '    <div class="proc-menu-wrap">' +
         '      <button type="button" class="btn btn-primary btn-sm" data-act="menu" aria-haspopup="menu" aria-expanded="false">导出 <span class="proc-caret">▾</span></button>' +
         '      <div class="proc-menu" data-menu role="menu" hidden>' +
@@ -1159,8 +1166,6 @@
         '        <div class="proc-menu-sep"></div>' +
         '        <button type="button" role="menuitem" data-act="one-docx"><span>本篇交底表 · Word</span><em>.docx</em></button>' +
         '        <button type="button" role="menuitem" data-act="one-pdf"><span>本篇交底表 · PDF</span><em>.pdf</em></button>' +
-        '        <div class="proc-menu-sep"></div>' +
-        '        <button type="button" role="menuitem" data-act="open-dir"><span>打开导出文件夹</span></button>' +
         '      </div>' +
         '    </div>' +
         '  </div>' +
