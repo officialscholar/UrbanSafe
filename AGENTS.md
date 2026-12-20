@@ -142,6 +142,8 @@ pwsh -File scripts\publish-release.ps1 -Version 0.1.1   # 打标签 + 建 GitHub
 - **两个远端**：`origin` = 公开仓库 `officialscholar/UrbanSafe`（只有干净的公开历史），`archive` = 私有存档 `officialscholar/UrbanSafe-archive`（含完整开发历史与内部记录）。日常提交推 `origin`；推送前想确认历史里有真实姓名/项目名，先看存档库而不是公开库。
 - **公开前脱敏是常设要求**：真实人名、项目名、本机路径一律不许进 `origin`；`.agents/` 与 `docs/samples/` 被 `.gitignore` 排除，别为了"方便"把它们 `git add -f` 回去。
 - Rust 侧走 MinGW-w64（winget 装的 WinLibs UCRT），`scripts/rust.ps1` 会自动把 gcc 加进 PATH；直接敲 `cargo` 会因为找不到 C 编译器而失败。
+- **推送 GitHub 走本机代理**：系统代理开着（`127.0.0.1:7890`）但 git 没配代理时，`git push` 会 `Recv failure: Connection was reset`。命令级带上即可，别改全局配置：
+  `git -c http.proxy=http://127.0.0.1:7890 -c https.proxy=http://127.0.0.1:7890 push origin main`。
 - 架构与工具接入方式见 `docs/架构设计.md`、`docs/工具接入指南.md`，改结构前先读。
 - 数据文件位于程序目录的 `data\urbsafe.db`（便携版，跟着 exe 走），调试前先备份整个 `data\`。
 
