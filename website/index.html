@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UrbanSafe · 房屋市政工程安全管理台账</title>
+    <meta
+      name="description"
+      content="UrbanSafe 是一款面向房屋市政工程现场的安全管理台账软件：检查记录、隐患台账、违约处罚、有限空间、操作规程、资料清单与数据备份，一处填写，文书自动生成。Windows 桌面端，数据全本地，开源免费。"
+    />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta property="og:title" content="UrbanSafe · 房屋市政工程安全管理台账" />
+    <meta
+      property="og:description"
+      content="一处填写，文书自动齐。检查记录、隐患台账、违约处罚、有限空间等 12 个工具的桌面台账软件。"
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="assets/icon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="assets/icon.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main" style="position:absolute;left:-9999px">跳到正文</a>
+
+    <header class="nav">
+      <div class="nav-inner">
+        <a class="brand" href="#top">
+          <img src="assets/icon.png" alt="" width="26" height="26" />
+          UrbanSafe
+        </a>
+        <nav class="nav-links" aria-label="站点导航">
+          <a href="#why">为什么</a>
+          <a href="#tools">工具</a>
+          <a href="#detail">详解</a>
+          <a href="#download">下载</a>
+          <a href="https://github.com/officialscholar/UrbanSafe" target="_blank" rel="noopener">GitHub</a>
+        </nav>
+        <div class="nav-actions">
+          <button class="icon-btn" id="theme-toggle" type="button" aria-label="切换浅色 / 深色外观" title="切换外观">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4.2" />
+              <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6" />
+            </svg>
+          </button>
+          <a class="btn btn-primary btn-sm" href="#download">下载</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- Hero -->
+      <section class="hero container" id="top">
+        <img class="hero-icon" src="assets/icon.png" alt="UrbanSafe 图标" width="84" height="84" />
+        <span class="eyebrow">Windows 桌面端 · 数据全本地 · AGPL-3.0 开源</span>
+        <h1>一处填写，<span class="grad">文书自动齐</span></h1>
+        <p class="hero-sub">
+          面向房屋市政工程现场的安全管理台账：检查记录、隐患台账、违约处罚、有限空间、操作规程、
+          资料清单与数据备份，一套数据、一处录入，检查记录三件套、处罚单、隐患台账 CSV 一键导出。
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" data-download href="https://github.com/officialscholar/UrbanSafe/releases/latest">
+            下载最新版
+          </a>
+          <a class="btn btn-quiet" href="https://github.com/officialscholar/UrbanSafe#readme" target="_blank" rel="noopener">
+            查看源码
+          </a>
+        </div>
+        <p class="hero-meta">
+          <span>最新版本 <b data-version>v0.1.4</b></span>
+          <span data-size>约 4.7 MB 便携版</span>
+          <span>Windows 10 / 11（x64）</span>
+          <span>免安装</span>
+        </p>
+
+        <div class="hero-shot">
+          <div class="window">
+            <img src="assets/shots/overview.png" alt="UrbanSafe 总览页：工程进度、隐患统计与待办" width="1860" height="1180" data-zoom />
+          </div>
+        </div>
+      </section>
+
+      <!-- 为什么 -->
+      <section class="section tint" id="why">
+        <div class="container">
+          <div class="section-head">
+            <span class="kicker">为什么用它</span>
+            <h2>为安全员的一天设计的台账工具</h2>
+            <p>不是为了"把表格搬到电脑上"，而是把每天重复的填单、抄数、排版三件事一次做完。</p>
+          </div>
+          <div class="values">
+            <article class="value">
+              <span class="glyph" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 3.5h7l4 4v13H7z" />
+                  <path d="M13.5 3.5V8H18M9.5 12h5M9.5 15.5h5" />
+                </svg>
+              </span>
+              <h3>填一次，出三份文书</h3>
+              <p>检查记录里的隐患、签字人、整改期限一次填完，安全检查记录表、隐患整改通知书、整改回复单的 Word 与 PDF 一并生成，版式固定、可直接归档。</p>
+            </article>
+            <article class="value">
+              <span class="glyph" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <ellipse cx="12" cy="6" rx="7.5" ry="3" />
+                  <path d="M4.5 6v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6" />
+                </svg>
+              </span>
+              <h3>数据只在你自己的电脑里</h3>
+              <p>台账是一个本地 SQLite 文件，不联网、不上传、不注册账号。备份落在「文档」目录，换电脑拷走整个程序文件夹即可继续用。</p>
+            </article>
+            <article class="value">
+              <span class="glyph" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3.5" y="3.5" width="7" height="7" rx="1.6" />
+                  <rect x="13.5" y="3.5" width="7" height="7" rx="1.6" />
+                  <rect x="3.5" y="13.5" width="7" height="7" rx="1.6" />
+                  <path d="M13.5 17h7M17 13.5v7" />
+                </svg>
+              </span>
+              <h3>12 个工具共用一套基础数据</h3>
+              <p>工程、参建单位、班组、人员、部位树、危大工程维护一次，检查记录、处罚单、台账、文书里的单位与人名自动带出，不用反复粘贴。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 工具总览 -->
+      <section class="section" id="tools">
+        <div class="container">
+          <div class="section-head">
+            <span class="kicker">工具总览</span>
+            <h2>按现场的工作顺序排布</h2>
+            <p>工作台看全局，安全检查做日常，风险管控做辨识，数据底座管住工程与备份。</p>
+          </div>
+
+          <div class="groups">
+            <article class="group">
+              <div class="group-head"><h3>工作台</h3><span>打开就知道今天该干什么</span></div>
+              <div class="tool-grid">
+                <a class="tool-chip" href="#t-overview">
+                  <span class="dot">总</span>
+                  <span><b>总览</b><small>工程进度、隐患统计、证照到期、四类待办</small></span>
+                </a>
+                <a class="tool-chip" href="#t-kb">
+                  <span class="dot">知</span>
+                  <span><b>知识合集</b><small>规范知识库与资料文档，站内检索阅读</small></span>
+                </a>
+              </div>
+            </article>
+
+            <article class="group">
+              <div class="group-head"><h3>安全检查</h3><span>日常台账与文书</span></div>
+              <div class="tool-grid">
+                <a class="tool-chip" href="#t-inspect">
+                  <span class="dot">检</span>
+                  <span><b>检查记录</b><small>一日一条，逐条隐患 + 整改前后照片，导出三件套</small></span>
+                </a>
+                <a class="tool-chip" href="#t-log">
+                  <span class="dot">日</span>
+                  <span><b>安全日志</b><small>一日一页、五段检查，可转隐患台账，整月 PDF</small></span>
+                </a>
+                <a class="tool-chip" href="#t-penalty">
+                  <span class="dot">罚</span>
+                  <span><b>违约处罚</b><small>标准表式处罚单，最多 4 张照片，Word / PDF</small></span>
+                </a>
+                <a class="tool-chip" href="#t-hazard">
+                  <span class="dot">患</span>
+                  <span><b>隐患台账</b><small>两来源合并、四指标统计、多条件筛选、CSV</small></span>
+                </a>
+                <a class="tool-chip" href="#t-limited">
+                  <span class="dot">限</span>
+                  <span><b>有限空间</b><small>识别台账 + 应急物资台账，自定义表头与列</small></span>
+                </a>
+                <a class="tool-chip" href="#t-procedures">
+                  <span class="dot">规</span>
+                  <span><b>操作规程</b><small>按工种设备查规程，整本导出 / 交底表</small></span>
+                </a>
+                <a class="tool-chip" href="#t-docs">
+                  <span class="dot">档</span>
+                  <span><b>资料清单</b><small>17 类 172 项，完成情况胶囊 + 官方链接</small></span>
+                </a>
+              </div>
+            </article>
+
+            <article class="group">
+              <div class="group-head"><h3>风险管控</h3><span>辨识与分级</span></div>
+              <div class="tool-grid">
+                <a class="tool-chip" href="#t-risk">
+                  <span class="dot">险</span>
+                  <span><b>风险辨识</b><small>作业活动 + 危险源辨识、评价与管控措施</small></span>
+                </a>
+              </div>
+            </article>
+
+            <article class="group">
+              <div class="group-head"><h3>数据底座</h3><span>所有工具的数据都挂在这里</span></div>
+              <div class="tool-grid">
+                <a class="tool-chip" href="#t-basic">
+                  <span class="dot">基</span>
+                  <span><b>基础数据</b><small>多工程、参建单位、班组、人员、部位树、危大工程</small></span>
+                </a>
+                <a class="tool-chip" href="#t-backup">
+                  <span class="dot">备</span>
+                  <span><b>数据备份</b><small>库体积、立即备份、恢复并重启、每日自动备份</small></span>
+                </a>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <nav class="tool-nav" aria-label="工具详解目录">
+        <div class="tool-nav-inner">
+          <a href="#t-overview">总览</a>
+          <a href="#t-inspect">检查记录</a>
+          <a href="#t-log">安全日志</a>
+          <a href="#t-penalty">违约处罚</a>
+          <a href="#t-hazard">隐患台账</a>
+          <a href="#t-limited">有限空间</a>
+          <a href="#t-procedures">操作规程</a>
+          <a href="#t-docs">资料清单</a>
+          <a href="#t-kb">知识合集</a>
+          <a href="#t-risk">风险辨识</a>
+          <a href="#t-basic">基础数据</a>
+          <a href="#t-backup">数据备份</a>
+        </div>
+      </nav>
+
+      <!-- 工具详解 -->
+      <section class="section" id="detail" style="padding-top: 64px">
+        <div class="container">
+          <div class="section-head">
+            <span class="kicker">工具详解</span>
+            <h2>每个工具都只做一件事</h2>
+            <p>截图来自软件的示例工程，用来展示真实版式与操作方式。</p>
+          </div>
+
+          <article class="feature" id="t-overview">
+            <div class="feature-text">
+              <h3>总览</h3>
+              <p class="lede">打开软件第一眼：这条工程还剩多少天、有几条隐患没闭环、哪些证照快到期、哪份记录漏填。</p>
+              <ul class="bullets">
+                <li>工程基本信息与剩余工期天数，按开工 / 竣工日期实时计算</li>
+                <li>隐患总数、未整改、已整改、超期四类计数，点数字直接跳台账</li>
+                <li>证照到期提醒：三类人员证书、特种作业证到期前亮黄牌</li>
+                <li>右侧数据底座一栏显示该工程的单位、班组、人员规模</li>
+              </ul>
+              <div class="tag-row"><span class="tag">多工程切换</span><span class="tag">一屏概览</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/overview.png" alt="总览页：工程进度、隐患统计、证照到期与数据底座" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature flip" id="t-inspect">
+            <div class="feature-text">
+              <h3>检查记录</h3>
+              <p class="lede">一次检查一条记录，三栏填完即出文书：左边写记录与意见，中间放检查过程照片，右边填文书要素。</p>
+              <ul class="bullets">
+                <li>编号按日期自动生成，支持「复制上一条」快速建当天第二份记录</li>
+                <li>逐条隐患带部位、整改前后照片，整改情况一栏对应销项</li>
+                <li>签发人、整改责任人、验证人、督办人、项目经理一次填完，可贴电子签名</li>
+                <li>保存后导出安全检查记录表、隐患整改通知书、整改回复单（Word / PDF）</li>
+              </ul>
+              <div class="tag-row"><span class="tag">三件套导出</span><span class="tag">电子签名</span><span class="tag">常用隐患写法</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/inspect.png" alt="检查记录页：三栏布局与文书要素" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature" id="t-log">
+            <div class="feature-text">
+              <h3>安全日志</h3>
+              <p class="lede">一日一页的现场日志，按五段固定口径记录，月末把整月日志合成为一份 PDF。</p>
+              <ul class="bullets">
+                <li>日期翻页，页内记录天气、作业内容、检查情况、存在问题与处理意见</li>
+                <li>日志里的问题可一键转成隐患台账条目，避免重复抄写</li>
+                <li>支持插入现场照片，导出时随页排版</li>
+                <li>按月导出整月 PDF，用于月度安全资料归档</li>
+              </ul>
+              <div class="tag-row"><span class="tag">一日一页</span><span class="tag">转台账</span><span class="tag">整月 PDF</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/logs.png" alt="安全日志页：一日一页的记录版式" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature flip" id="t-penalty">
+            <div class="feature-text">
+              <h3>违约处罚</h3>
+              <p class="lede">按合同违约条款开单，输出标准表式的处罚单，编号与金额自动累计。</p>
+              <ul class="bullets">
+                <li>被处罚单位 / 班组从基础数据带出，处罚事由可选常用条目</li>
+                <li>单证设置里维护企业名称、Logo、项目经理与检查人员，导出即用</li>
+                <li>每单最多附 4 张照片，导出 Word 与 PDF 两版</li>
+                <li>处罚单与检查记录、隐患行互相挂接，台账里能看到处罚状态</li>
+              </ul>
+              <div class="tag-row"><span class="tag">标准表式</span><span class="tag">企业 Logo</span><span class="tag">Word / PDF</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/penalty.png" alt="违约处罚页：处罚单要素与照片" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature" id="t-hazard">
+            <div class="feature-text">
+              <h3>隐患台账</h3>
+              <p class="lede">把检查记录与安全日志里的隐患合并成一张台账，这是迎检时最常被翻的那张表。</p>
+              <ul class="bullets">
+                <li>两个来源合并展示，同一隐患不重复计数</li>
+                <li>四项指标：总数、未整改、已整改、超期，一眼看清闭环率</li>
+                <li>按单位、部位、状态、日期多条件筛选，行内直接改状态与复核说明</li>
+                <li>按 11 列固定口径导出 CSV，身份证号等长数字按文本处理不会变形</li>
+              </ul>
+              <div class="tag-row"><span class="tag">两来源合并</span><span class="tag">四指标</span><span class="tag">CSV</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/hazard.png" alt="隐患台账页：统计指标、筛选与行内状态" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature flip" id="t-limited">
+            <div class="feature-text">
+              <h3>有限空间</h3>
+              <p class="lede">两张表：识别台账登记现场有哪些有限空间，应急物资台账登记配套的必须物资。</p>
+              <ul class="bullets">
+                <li>识别台账：名称、类型、数量、位置、备注，支持自定义表头与列显隐</li>
+                <li>应急物资台账：按必配清单建账，气体检测仪、三脚架、呼吸器等逐项登记</li>
+                <li>表内输入支持自定义换行与强制换行，长备注不会被压成一行</li>
+                <li>两张表都能导出，可直接作为专项方案的附件</li>
+              </ul>
+              <div class="tag-row"><span class="tag">自定义表头</span><span class="tag">列设置</span><span class="tag">导出</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/limited.png" alt="有限空间页：识别台账与应急物资台账两个页签" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature" id="t-procedures">
+            <div class="feature-text">
+              <h3>操作规程</h3>
+              <p class="lede">按工种与设备查规程，交底时不用再翻厚厚的汇编。</p>
+              <ul class="bullets">
+                <li>按工种（电工、焊工、架子工等）与设备（塔吊、施工升降机等）分类检索</li>
+                <li>每条规程含适用范围、操作步骤、禁止事项</li>
+                <li>可导出整本规程汇编，也可只导出单个工种的安全交底表</li>
+                <li>内容随版本更新，来源与条款在正文中标注</li>
+              </ul>
+              <div class="tag-row"><span class="tag">工种 / 设备</span><span class="tag">交底表</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/procedures.png" alt="操作规程页：按工种与设备检索规程" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature flip" id="t-docs">
+            <div class="feature-text">
+              <h3>资料清单</h3>
+              <p class="lede">按 17 类 172 项的安全资料清单逐项打勾，迎检前先自己盘一遍。</p>
+              <ul class="bullets">
+                <li>清单按类别分组，每项标注是否必备、责任岗位</li>
+                <li>完成情况用胶囊标记（已备 / 待补 / 不适用），进度实时统计</li>
+                <li>44 条官方链接直达规范原文与政府公开文件</li>
+                <li>清单可导出，作为资料移交与检查对照表</li>
+              </ul>
+              <div class="tag-row"><span class="tag">17 类 172 项</span><span class="tag">官方链接</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/docs.png" alt="资料清单页：分类清单与完成情况" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature" id="t-kb">
+            <div class="feature-text">
+              <h3>知识合集</h3>
+              <p class="lede">把规范条文、重大隐患判定、检查要点整理成可检索的知识库，现场掏手机前先在这儿查。</p>
+              <ul class="bullets">
+                <li>知识库按主题分册，站内全文检索，不用记文件名</li>
+                <li>引用条文时保留出处，避免"印象派"引用</li>
+                <li>资料文档与知识库同屏，一边查条文一边看项目资料</li>
+                <li>内容随程序目录的 knowledge 文件夹更新，可自行增补</li>
+              </ul>
+              <div class="tag-row"><span class="tag">全文检索</span><span class="tag">条文出处</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/kb.png" alt="知识合集页：知识库目录与正文" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature flip" id="t-risk">
+            <div class="feature-text">
+              <h3>风险辨识</h3>
+              <p class="lede">按作业活动拆危险源，做 LEC 评价并落管控措施，风险分级一目了然。</p>
+              <ul class="bullets">
+                <li>作业活动 → 危险源 → 可能事故 → 控制措施的四级结构</li>
+                <li>按评价结果自动分色（重大 / 较大 / 一般 / 低）</li>
+                <li>支持按工程保存独立的风险清单</li>
+                <li>以插件形式提供，可随项目需要停用或替换</li>
+              </ul>
+              <div class="tag-row"><span class="tag">LEC 评价</span><span class="tag">分级配色</span><span class="tag">插件</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/risk.png" alt="风险辨识页：作业活动与危险源清单" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature" id="t-basic">
+            <div class="feature-text">
+              <h3>基础数据</h3>
+              <p class="lede">所有工具的数据都挂在这条工程下：单位、班组、人员、部位树、危大工程，维护一次全局复用。</p>
+              <ul class="bullets">
+                <li>多工程并存，切换工程即切换全部台账</li>
+                <li>10 类参建单位与作业班组，人员台账带岗位、工种、证书</li>
+                <li>部位树用于检查记录的部位选择，危大工程单独建账</li>
+                <li>支持 Excel / JSON 导入导出，可先试运行看会改哪些行</li>
+              </ul>
+              <div class="tag-row"><span class="tag">多工程</span><span class="tag">Excel 导入</span><span class="tag">部位树</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/basic.png" alt="基础数据页：工程档案与参建单位" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature flip" id="t-backup">
+            <div class="feature-text">
+              <h3>数据备份</h3>
+              <p class="lede">台账是本地文件，所以备份必须可靠：每日自动一份，手动可随时加一份，恢复走"重启后换库"。</p>
+              <ul class="bullets">
+                <li>显示当前库体积与最近备份时间</li>
+                <li>每日首次启动自动备份一份，保留最近 7 份；手动备份保留 20 份</li>
+                <li>备份统一落在「文档」目录，与程序、与库分开存放</li>
+                <li>恢复时先校验再排入待替换，重启后生效，当前库自动留底</li>
+              </ul>
+              <div class="tag-row"><span class="tag">每日自动</span><span class="tag">文档目录</span><span class="tag">重启换库</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/backup.png" alt="数据备份页：库体积、立即备份与恢复" width="1860" height="1180" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- 下载 -->
+      <section class="download container" id="download">
+        <div class="dl-card">
+          <div>
+            <h2>下载 UrbanSafe</h2>
+            <p>便携版压缩包，解压即用，不需要安装、不需要管理员权限，也不需要联网。</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary" data-download href="https://github.com/officialscholar/UrbanSafe/releases/latest">
+                下载便携版
+              </a>
+              <a class="btn btn-quiet" href="https://github.com/officialscholar/UrbanSafe/releases" target="_blank" rel="noopener">
+                所有版本
+              </a>
+            </div>
+            <dl class="dl-meta">
+              <div><dt>最新版本</dt><dd data-version>v0.1.4</dd></div>
+              <div><dt>发布时间</dt><dd data-date>2026-12-20</dd></div>
+              <div><dt>文件大小</dt><dd data-size>约 4.7 MB</dd></div>
+              <div><dt>运行环境</dt><dd>Windows 10 / 11 · x64</dd></div>
+              <div><dt>许可</dt><dd>AGPL-3.0-or-later</dd></div>
+            </dl>
+          </div>
+          <div>
+            <h3 style="font-size: 17px; margin-bottom: 16px">三步开始使用</h3>
+            <ol class="steps">
+              <li>下载 <code style="font-family: var(--font-mono); font-size: 13px">UrbanSafe_&lt;版本&gt;_portable.zip</code>，解压到任意文件夹（不要放在桌面回收站能扫到的临时目录）。</li>
+              <li>双击 <code style="font-family: var(--font-mono); font-size: 13px">UrbanSafe.exe</code> 启动；首次打开会建一个空的本地库。</li>
+              <li>进「基础数据」新建工程、填参建单位与人员，之后所有台账都挂在这条工程下。</li>
+            </ol>
+            <p style="margin-top: 24px; font-size: 13px">
+              已有数据要搬家？把旧目录整个 <code style="font-family: var(--font-mono)">data\</code> 文件夹拷到新版本同级即可。
+              升级时软件内的「检查更新」会下载新版本并一键覆盖，数据不受影响。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="section tint">
+        <div class="container">
+          <div class="section-head">
+            <span class="kicker">常见问题</span>
+            <h2>你可能想先确认的几件事</h2>
+          </div>
+          <div class="faq">
+            <details>
+              <summary>数据存在哪里？会不会被上传？</summary>
+              <p>台账就是一个本地 SQLite 文件：程序目录下的 <code>data\urbsafe.db</code>，照片与导出文件在同级目录。软件不联网、不上传、不需要账号；只有你点「检查更新」时才会访问 GitHub 查询版本。</p>
+            </details>
+            <details>
+              <summary>换电脑或者重装系统，数据怎么带走？</summary>
+              <p>把整个程序文件夹拷过去即可，<code>data\</code> 里就是全部台账与照片。备份则默认落在「文档\UrbanSafe备份」，那是磁盘上的独立副本，程序文件夹被删也不受影响。</p>
+            </details>
+            <details>
+              <summary>更新会不会覆盖我的数据？</summary>
+              <p>不会。「检查更新」只替换程序和插件，<code>data\</code> 原样保留；覆盖前会先把正在运行的旧文件改名让位，重启后新版本接管。</p>
+            </details>
+            <details>
+              <summary>导出的文书格式可以改吗？</summary>
+              <p>三件套与处罚单是固定表式，字段和笔数不支持自定义——这是为了保证归档口径一致。可配置的是表头里的企业名称、Logo、签字人与电子签名，在单证设置与人员台账里维护。</p>
+            </details>
+            <details>
+              <summary>是否免费？可以商用吗？</summary>
+              <p>免费，采用 AGPL-3.0-or-later：可以自由使用、修改、内部部署；如果修改后对外分发或作为网络服务提供，需要以同样许可开放源代码。</p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div>
+            <div class="footer-brand"><img src="assets/icon.png" alt="" width="24" height="24" />UrbanSafe</div>
+            <p>房屋市政工程安全管理台账。本地数据、固定表式、按现场的一天设计。</p>
+          </div>
+          <div>
+            <h4>产品</h4>
+            <ul>
+              <li><a href="#tools">工具总览</a></li>
+              <li><a href="#detail">工具详解</a></li>
+              <li><a href="#download">下载</a></li>
+              <li><a href="https://github.com/officialscholar/UrbanSafe/releases" target="_blank" rel="noopener">版本历史</a></li>
+            </ul>
+          </div>
+          <div>
+            <h4>文档</h4>
+            <ul>
+              <li><a href="https://github.com/officialscholar/UrbanSafe#readme" target="_blank" rel="noopener">README</a></li>
+              <li><a href="https://github.com/officialscholar/UrbanSafe/tree/main/knowledge" target="_blank" rel="noopener">使用说明与知识库</a></li>
+              <li><a href="https://github.com/officialscholar/UrbanSafe/blob/main/docs/%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1.md" target="_blank" rel="noopener">架构设计</a></li>
+            </ul>
+          </div>
+          <div>
+            <h4>项目</h4>
+            <ul>
+              <li><a href="https://github.com/officialscholar/UrbanSafe" target="_blank" rel="noopener">源码仓库</a></li>
+              <li><a href="https://github.com/officialscholar/UrbanSafe/issues" target="_blank" rel="noopener">问题反馈</a></li>
+              <li><a href="https://github.com/officialscholar/UrbanSafe/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0 许可</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© 2026 UrbanSafe · 以 AGPL-3.0-or-later 发布</span>
+          <span>本软件为辅助工具，安全责任与判断仍由使用单位与持证人员承担。</span>
+        </div>
+      </div>
+    </footer>
+
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="放大查看截图">
+      <button type="button" id="lightbox-close" aria-label="关闭">✕</button>
+      <img alt="" />
+    </div>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
