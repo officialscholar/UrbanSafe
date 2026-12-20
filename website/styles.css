@@ -141,6 +141,26 @@ p {
 
 /* ---------- 顶部导航 ---------- */
 
+.skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: 0;
+  z-index: 100;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--separator);
+  color: var(--label);
+  font-size: 14px;
+  transform: translateY(-140%);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.skip-link:focus {
+  transform: none;
+  text-decoration: none;
+}
+
 .nav {
   position: sticky;
   top: 0;
