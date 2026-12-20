@@ -65,6 +65,21 @@
   color: var(--label-secondary);
 }
 
+/* 保存状态：轻到不抢镜头，但看得见 */
+.ls-saved {
+  font-size: var(--text-footnote, 12px);
+  color: var(--label-tertiary, var(--label-secondary));
+  font-variant-numeric: tabular-nums;
+  transition: color 200ms var(--ease-out, ease);
+  white-space: nowrap;
+}
+.ls-saved.is-dirty {
+  color: var(--label-secondary);
+}
+.ls-saved.is-bad {
+  color: var(--system-red, #d70015);
+}
+
 .ls-acts {
   margin-left: auto;
   display: inline-flex;

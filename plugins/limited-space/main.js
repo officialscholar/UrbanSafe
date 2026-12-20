@@ -880,6 +880,7 @@
         '  <div class="ls-bar">' +
         '    <span class="ls-tabs" data-tabs></span>' +
         '    <span class="ls-count" data-count></span>' +
+        '    <span class="ls-saved" data-saved aria-live="polite"></span>' +
         '    <span class="ls-acts">' +
         '      <button type="button" class="ls-btn" data-act="add">＋ 新增</button>' +
         '      <button type="button" class="ls-btn" data-act="cols" aria-expanded="false">列设置</button>' +
@@ -974,14 +975,54 @@
         }
       }
 
-      function save() {
-        if (saveTimer) window.clearTimeout(saveTimer);
-        saveTimer = window.setTimeout(function () {
-          ctx.data.set(KEY, dump()).catch(function (e) {
+      /* 保存状态：写库成功后给个确凿的「已保存 时:分:秒」，别让人猜有没有存上。
+         写库失败继续走 say() 弹错误条，两种状态不会同时出现。 */
+      var savedEl = $('[data-saved]');
+      function markSaved() {
+        if (!savedEl) return;
+        var d = new Date();
+        var p = function (n) {
+          return (n < 10 ? '0' : '') + n;
+        };
+        savedEl.textContent = '已保存 ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+        savedEl.className = 'ls-saved';
+      }
+      function markDirty() {
+        if (!savedEl) return;
+        savedEl.textContent = '保存中…';
+        savedEl.className = 'ls-saved is-dirty';
+      }
+
+      function writeNow() {
+        saveTimer = 0;
+        markDirty();
+        ctx.data.set(KEY, dump())
+          .then(markSaved)
+          .catch(function (e) {
+            if (savedEl) {
+              savedEl.textContent = '未保存';
+              savedEl.className = 'ls-saved is-bad';
+            }
             say('保存失败：' + e, true);
           });
-        }, 400);
       }
+
+      /* 250ms 合并连续输入；再快也没意义，反倒把库写得太频繁 */
+      function save() {
+        if (saveTimer) window.clearTimeout(saveTimer);
+        saveTimer = window.setTimeout(writeNow, 250);
+      }
+
+      /* 还没落盘就切走 / 最小化 / 关窗口：立刻写一次，别把最后几秒的字留在内存里 */
+      function flush() {
+        if (!saveTimer) return;
+        window.clearTimeout(saveTimer);
+        writeNow();
+      }
+      window.addEventListener('beforeunload', flush);
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) flush();
+      });
 
       /** 两张台账的行、列设置、排序与筛选都存进 items 一个键：{ v:3, L:{ident:{items,cols,sort,filter}, supply:{…}} } */
       function dump() {

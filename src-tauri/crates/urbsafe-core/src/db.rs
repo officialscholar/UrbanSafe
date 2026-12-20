@@ -120,6 +120,12 @@ pub fn db_healthy(path: &Path) -> bool {
     if !path.is_file() {
         return false;
     }
+    // 只读打开 WAL 库会顺手建 -shm；记下「打开前有没有」，只清本次新建的那一只。
+    // -wal 一个字都不能删：进程被强杀、断电、更新覆盖重启都会留下没 checkpoint 的
+    // 写入，它就躺在 -wal 里。在这里删掉 = 把用户刚填的数据扔掉（2026-12 就栽过：
+    // 插件「有限空间」保存成功，重开程序数据全回退）。
+    let shm = std::path::PathBuf::from(format!("{}-shm", path.display()));
+    let had_shm = shm.exists();
     let Ok(conn) = Connection::open_with_flags(
         path,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -130,11 +136,9 @@ pub fn db_healthy(path: &Path) -> bool {
         conn.query_row("PRAGMA quick_check(1)", params![], |r| r.get::<_, String>(0)),
         Ok(ref msg) if msg == "ok"
     );
-    // 只读打开会顺手建 -shm，用完就删，别在 data 根目录留杂物
     drop(conn);
-    for suffix in ["-wal", "-shm"] {
-        let extra = std::path::PathBuf::from(format!("{}{suffix}", path.display()));
-        let _ = std::fs::remove_file(extra);
+    if !had_shm {
+        let _ = std::fs::remove_file(&shm);
     }
     ok
 }
@@ -145,12 +149,14 @@ pub fn read_version(path: &Path) -> Option<i64> {
     if !path.is_file() {
         return None;
     }
+    // 同 db_healthy：只清本次新建的 -shm，-wal 里可能是还没落盘的写入
+    let shm = std::path::PathBuf::from(format!("{}-shm", path.display()));
+    let had_shm = shm.exists();
     let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
     let v = user_version(&conn).ok();
     drop(conn);
-    for suffix in ["-wal", "-shm"] {
-        let extra = std::path::PathBuf::from(format!("{}{suffix}", path.display()));
-        let _ = std::fs::remove_file(extra);
+    if !had_shm {
+        let _ = std::fs::remove_file(&shm);
     }
     v
 }
@@ -570,6 +576,47 @@ mod tests {
             ]
         );
         assert!(manual.is_file(), "手动备份不能被 pre-migrate 清理牵连");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 启动体检（db_healthy / read_version）只读打开库，**不能**顺手删掉 -wal：
+    /// 上次进程被强杀时没 checkpoint 的写入就存在那里，删了等于把用户数据扔了。
+    #[test]
+    fn health_probe_keeps_uncheckpointed_wal() {
+        let dir = std::env::temp_dir().join(format!("urbsafe-wal-{}", now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("urbsafe.db");
+
+        // 写完故意不 checkpoint，并把连接泄漏掉，模拟「进程被强杀 / 断电」
+        let conn = open(&path).unwrap();
+        conn.execute_batch(
+            "PRAGMA wal_autocheckpoint=0;
+             CREATE TABLE IF NOT EXISTS probe (v TEXT);
+             INSERT INTO probe (v) VALUES ('刚填的');",
+        )
+        .unwrap();
+        let wal = dir.join("urbsafe.db-wal");
+        assert!(wal.is_file(), "写入后应当留下 -wal");
+        assert!(
+            std::fs::metadata(&wal).map(|m| m.len()).unwrap_or(0) > 0,
+            "-wal 里应当有没落盘的内容"
+        );
+        std::mem::forget(conn);
+
+        // 启动体检：这两步都会只读打开库
+        assert!(db_healthy(&path), "库本身是好的");
+        assert_eq!(read_version(&path), Some(LATEST_VERSION));
+
+        assert!(wal.is_file(), "体检不能删 -wal");
+        let again = open(&path).unwrap();
+        let n: i64 = again
+            .query_row("SELECT COUNT(*) FROM probe WHERE v = '刚填的'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(n, 1, "没 checkpoint 的写入必须还能读出来");
+        drop(again);
+
         std::fs::remove_dir_all(&dir).ok();
     }
 
