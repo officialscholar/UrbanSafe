@@ -146,6 +146,7 @@ pwsh -File scripts\build-installer.ps1   # 出 NSIS 安装包（加 -BuildApp �
 pwsh -File scripts\publish-release.ps1 -Version 0.1.1   # 打标签 + 建 GitHub Release + 上传便携包
 ```
 
+- **`npm run app:build` 只产出 `release\UrbanSafe_<版本>_portable.zip`，不会更新 `release\UrbanSafe_portable\`**（`make-portable.ps1` 明确"永远不碰"那份正在用的程序，因为它含 `data\`）。所以实机验收前必须手工把 `src-tauri\target\release\urbsafe.exe` 复制成 `release\UrbanSafe_portable\UrbanSafe.exe`，否则验的是旧版——2026-12-20 就踩过这个坑，连量三轮都还是旧界面。
 - 改 Rust 代码后先跑 `npm run core:test`；改前端后先跑 `npm run build`（类型错误会直接拦住）与 `npm run ui:check`（约定自检）；动了 `signature.ts` / `hazard.ts` 里的纯函数再跑 `npm run test:ui`（vitest，固定 `vitest@2`——v3+ 要求 vite ≥6）。
 - **`release\` 只留当前版本**：正在使用的那份固定放 `release\UrbanSafe_portable\`（不带版本号，含 `data\`）；`make-portable.ps1` 默认只出 `UrbanSafe_<版本>_portable.zip` 并自动删掉旧版本 zip，不再解压成目录（要试跑加 `-KeepUnpacked`）。不要在 `release\` 里手工留历史版本目录——三个月就能堆出上百 MB 且认不出哪份是活的。
 - **两个远端**：`origin` = 公开仓库 `officialscholar/UrbanSafe`（只有干净的公开历史），`archive` = 私有存档 `officialscholar/UrbanSafe-archive`（含完整开发历史与内部记录）。日常提交推 `origin`；推送前想确认历史里有真实姓名/项目名，先看存档库而不是公开库。
@@ -203,4 +204,5 @@ pwsh -File scripts\publish-release.ps1 -Version 0.1.1   # 打标签 + 建 GitHub
   迁移若有「猜归属」，要一次性提示「原有 N 项已归入当前工程××」，N=0 时不提示。
 - 示例即模板：`plugins\risk-lite\`（风险辨识）。要新建插件就复制这个文件夹、改 `id` 与三处文案。
 - 打包：`scripts\make-portable.ps1` 会把仓库根的 `plugins\` 整个带进便携版；停用插件给文件夹名加 `_` 前缀。
+
 
