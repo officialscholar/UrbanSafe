@@ -1,6 +1,17 @@
 # 更新日志
 
-版本号同时写在 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 与两个 crate 的 `Cargo.toml` 里，发布时五处一起改。
+版本号同时写在 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 与三个 crate 的 `Cargo.toml`（`urbsafe-core`、`urbsafe-cli`、`urbsafe`）里，发布时六处一起改。
+
+## 0.1.4 — 2026-12-20
+
+**软件更新（修复）**
+
+- 更新时 `WebView2Loader.dll` 也改走「改名让位 → 新文件落位」：它在程序运行时被映射着，原来按普通文件 `copy` 覆盖必然失败，导致每次在软件里更新都报一项失败、dll 实际没换。
+- 让位副本（`UrbanSafe.exe.old-*`、`WebView2Loader.dll.old-*`）**只保留最近 1 份**：以前每更新一次多一个，程序目录会慢慢堆满这些几十 MB 的旧副本。
+
+**工程**
+
+- `urbsafe-cli` 的版本号补上与主程序一致（此前一直停在 0.1.2）。
 
 ## 0.1.3 — 2026-12-20
 

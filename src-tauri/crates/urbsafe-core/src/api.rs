@@ -413,12 +413,14 @@ where
 
 /// 把已下载的更新包解压覆盖到程序目录。
 ///
-/// 三条硬规矩：
+/// 四条硬规矩：
 /// 1. **`data\` 一律不碰**——库、照片、导出、更新包本身都在里面，覆盖等于毁数据；
-/// 2. 正在运行的 `UrbanSafe.exe` 不能直接覆盖：先改名成 `UrbanSafe.exe.old-<时间戳>`
-///    让位，再把新文件放到原位置，旧副本留着可手动回滚；
+/// 2. 正在运行的 `UrbanSafe.exe` 与 `WebView2Loader.dll` 不能直接覆盖：先改名成
+///    `<原名>.old-<时间戳>` 让位，再把新文件放到原位置，旧副本留着可手动回滚，
+///    每次更新后只保留最近 1 份副本（不会越堆越多）；
 /// 3. 其余文件先写同目录 `.part` 再 `copy` 覆盖，个别文件被占用只记进 `failed`，
-///    不中断整体（plugins、knowledge 都是可选的，缺一版不影响启动）。
+///    不中断整体（plugins、knowledge 都是可选的，缺一版不影响启动）；
+/// 4. 让位失败要回滚：新文件没落位就把旧名字改回去，宁可这一项不更新，也不能让 exe 消失。
 pub fn update_apply(db: &Path, name: &str) -> Result<Value, String> {
     let zip_path = update_target(db, name)?;
     if !zip_path.exists() {
@@ -502,40 +504,6 @@ pub fn update_apply(db: &Path, name: &str) -> Result<Value, String> {
         std::io::Read::read_to_end(&mut f, &mut buf)
             .map_err(|e| format!("解压 {rel_norm} 失败：{e}"))?;
 
-        // 主程序：改名让位再落位（运行中的 exe 不能写，但可以改名）
-        if rel_norm.eq_ignore_ascii_case("UrbanSafe.exe") {
-            let dst = app_dir.join("UrbanSafe.exe");
-            let tmp = app_dir.join("UrbanSafe.exe.new");
-            if let Err(e) = std::fs::write(&tmp, &buf) {
-                failed.push(format!("UrbanSafe.exe：写新文件失败（{e}）"));
-                continue;
-            }
-            let old_name = format!("UrbanSafe.exe.old-{}", crate::pack::stamp());
-            let old_path = app_dir.join(&old_name);
-            let mut renamed = false;
-            if dst.exists() {
-                if let Err(e) = std::fs::rename(&dst, &old_path) {
-                    let _ = std::fs::remove_file(&tmp);
-                    failed.push(format!(
-                        "UrbanSafe.exe：旧程序让位失败（{e}），请关闭程序后手动解压替换"
-                    ));
-                    continue;
-                }
-                renamed = true;
-            }
-            if let Err(e) = std::fs::rename(&tmp, &dst) {
-                if renamed {
-                    let _ = std::fs::rename(&old_path, &dst);
-                }
-                let _ = std::fs::remove_file(&tmp);
-                failed.push(format!("UrbanSafe.exe：落位失败（{e}）"));
-                continue;
-            }
-            exe_backup = if renamed { Some(old_name) } else { None };
-            applied += 1;
-            continue;
-        }
-
         let dst = rel_norm
             .split('/')
             .filter(|s| !s.is_empty())
@@ -546,6 +514,50 @@ pub fn update_apply(db: &Path, name: &str) -> Result<Value, String> {
                 continue;
             }
         }
+
+        // 主程序与 WebView2 加载器：运行中的文件写不进去，但可以改名让位。
+        // exe 是启动入口、dll 被进程映射着，两者都会占住自己的名字，
+        // 所以在程序里点「立即更新」时它们必然占用——不改名就一定换不掉。
+        let is_exe = rel_norm.eq_ignore_ascii_case("UrbanSafe.exe");
+        let is_rt_dll = rel_norm.eq_ignore_ascii_case("WebView2Loader.dll");
+        if is_exe || is_rt_dll {
+            let fname = dst
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let tmp = dst.with_file_name(format!("{fname}.new"));
+            if let Err(e) = std::fs::write(&tmp, &buf) {
+                failed.push(format!("{rel_norm}：写新文件失败（{e}）"));
+                continue;
+            }
+            let old_name = format!("{fname}.old-{}", crate::pack::stamp());
+            let old_path = dst.with_file_name(&old_name);
+            let mut renamed = false;
+            if dst.exists() {
+                if let Err(e) = std::fs::rename(&dst, &old_path) {
+                    let _ = std::fs::remove_file(&tmp);
+                    failed.push(format!(
+                        "{rel_norm}：旧文件让位失败（{e}），请关闭程序后重试"
+                    ));
+                    continue;
+                }
+                renamed = true;
+            }
+            if let Err(e) = std::fs::rename(&tmp, &dst) {
+                if renamed {
+                    let _ = std::fs::rename(&old_path, &dst);
+                }
+                let _ = std::fs::remove_file(&tmp);
+                failed.push(format!("{rel_norm}：落位失败（{e}）"));
+                continue;
+            }
+            if is_exe && renamed {
+                exe_backup = Some(old_name);
+            }
+            applied += 1;
+            continue;
+        }
+
         let tmp = dst.with_file_name(format!(
             "{}.part",
             dst.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
@@ -565,6 +577,10 @@ pub fn update_apply(db: &Path, name: &str) -> Result<Value, String> {
         }
     }
 
+    // 每更新一次就留一份让位副本，只保留最近 1 份（回滚只需要一个落点），
+    // 否则插件、dll、exe 的 .old-<时间戳> 会在程序目录里越堆越多
+    trim_old_copies(&app_dir);
+
     Ok(serde_json::json!({
         "applied": applied,
         "skipped": skipped,
@@ -572,6 +588,36 @@ pub fn update_apply(db: &Path, name: &str) -> Result<Value, String> {
         "exeBackup": exe_backup,
         "appDir": shown_path(&app_dir),
     }))
+}
+
+/// 清理历史让位副本，同一个文件只留最近 1 份。
+///
+/// 排序键取名字里 `-old-` 后面的时间戳（`pack::stamp()` 是毫秒数，数值比较才可靠，
+/// 短名如 `-old-1000` 与 13 位时间戳按字符串比会排错）；名字不是纯数字时退回修改时间。
+fn trim_old_copies(dir: &Path) {
+    for base in ["UrbanSafe.exe.old-", "WebView2Loader.dll.old-"] {
+        let Ok(rd) = std::fs::read_dir(dir) else { continue };
+        let mut olds: Vec<((u128, std::time::SystemTime), PathBuf)> = rd
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().to_string();
+                let stamp = name.strip_prefix(base)?.to_string();
+                let when = e
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .unwrap_or(std::time::UNIX_EPOCH);
+                let key = stamp.parse::<u128>().unwrap_or(0);
+                Some(((key, when), e.path()))
+            })
+            .collect();
+        if olds.len() <= 1 {
+            continue;
+        }
+        olds.sort_by(|a, b| a.0.cmp(&b.0));
+        for (_, p) in olds.iter().take(olds.len() - 1) {
+            let _ = std::fs::remove_file(p);
+        }
+    }
 }
 
 /// 打开导出目录（桌面端与 headless 共用）。
@@ -1538,14 +1584,18 @@ mod tests {
         std::fs::create_dir_all(data.join("updates")).unwrap();
         std::fs::write(data.join("urbsafe.db"), b"ORIGINAL").unwrap();
         std::fs::write(app.join("UrbanSafe.exe"), b"OLDEXE").unwrap();
+        // 历史让位副本：更新完只应留下最近那一份
+        std::fs::write(app.join("UrbanSafe.exe.old-1000"), b"ANCIENT1").unwrap();
+        std::fs::write(app.join("UrbanSafe.exe.old-2000"), b"ANCIENT2").unwrap();
 
         let zip_path = data.join("updates").join("UrbanSafe_9.9.9_portable.zip");
         {
             let f = std::fs::File::create(&zip_path).unwrap();
             let mut zw = zip::ZipWriter::new(f);
             let opt = zip::write::SimpleFileOptions::default();
-            let items: [(&str, &[u8]); 3] = [
+            let items: [(&str, &[u8]); 4] = [
                 ("UrbanSafe_9.9.9_portable/UrbanSafe.exe", b"NEWEXE"),
+                ("UrbanSafe_9.9.9_portable/WebView2Loader.dll", b"NEWDLL"),
                 ("UrbanSafe_9.9.9_portable/plugins/x/main.js", b"console.log(1)"),
                 ("UrbanSafe_9.9.9_portable/data/urbsafe.db", b"HACKED"),
             ];
@@ -1558,9 +1608,11 @@ mod tests {
 
         let db = data.join("urbsafe.db");
         let r = update_apply(&db, "UrbanSafe_9.9.9_portable.zip").unwrap();
-        assert_eq!(r["applied"], 2, "exe + 一个插件文件");
+        assert_eq!(r["applied"], 3, "exe + dll + 一个插件文件");
         assert!(r["exeBackup"].is_string(), "旧 exe 必须留一份可回滚副本");
         assert_eq!(std::fs::read(app.join("UrbanSafe.exe")).unwrap(), b"NEWEXE");
+        // 运行中被映射的 dll 也要换掉（靠改名让位，不是 copy）
+        assert_eq!(std::fs::read(app.join("WebView2Loader.dll")).unwrap(), b"NEWDLL");
         assert_eq!(
             std::fs::read(&db).unwrap(),
             b"ORIGINAL",
@@ -1570,6 +1622,15 @@ mod tests {
             std::fs::read(app.join("plugins").join("x").join("main.js")).unwrap(),
             b"console.log(1)"
         );
+        // 让位副本只留最近 1 份：目录里不该再堆着两三个 .old-*
+        let olds: Vec<String> = std::fs::read_dir(&app)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with("UrbanSafe.exe.old-"))
+            .collect();
+        assert_eq!(olds.len(), 1, "历史让位副本应只保留最近一份，实得 {olds:?}");
+        assert!(!olds[0].ends_with("1000") && !olds[0].ends_with("2000"), "留下的是最新那份");
         let _ = std::fs::remove_dir_all(&app);
     }
 
