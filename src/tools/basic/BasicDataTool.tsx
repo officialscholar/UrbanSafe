@@ -25,6 +25,7 @@ import {
   ExportsButton,
   Field,
   FormBreak,
+  hasEdits,
   MenuSelect,
   Sheet,
   SigMark,
@@ -2222,6 +2223,10 @@ export default function BasicDataTool({
         <Sheet
           title={orgDraft.id ? '编辑单位' : '新增单位'}
           onClose={() => setOrgDraft(null)}
+          onBeforeClose={() =>
+            !hasEdits(orgDraft, data?.orgs.find((o) => o.id === orgDraft.id)) ||
+            window.confirm('这个窗口里还有没保存的内容，确定关闭？')
+          }
           footer={
             <>
               <Button variant="quiet" onClick={() => setOrgDraft(null)}>取消</Button>
@@ -2303,6 +2308,10 @@ export default function BasicDataTool({
         <Sheet
           title={crewDraft.id ? '编辑班组' : '新增班组'}
           onClose={() => setCrewDraft(null)}
+          onBeforeClose={() =>
+            !hasEdits(crewDraft, data?.crews.find((c) => c.id === crewDraft.id)) ||
+            window.confirm('这个窗口里还有没保存的内容，确定关闭？')
+          }
           footer={
             <>
               <Button variant="quiet" onClick={() => setCrewDraft(null)}>取消</Button>
@@ -2432,6 +2441,10 @@ export default function BasicDataTool({
             setPersonDraft(null);
             setPersonError(null);
           }}
+          onBeforeClose={() =>
+            !hasEdits(personDraft, data?.persons.find((p) => p.id === personDraft.id)) ||
+            window.confirm('这个窗口里还有没保存的内容，确定关闭？')
+          }
           footer={
             <>
               {personError ? (
@@ -2766,6 +2779,16 @@ export default function BasicDataTool({
         <Sheet
           title={locDraft.id ? '编辑部位' : '新增部位'}
           onClose={() => setLocDraft(null)}
+          onBeforeClose={() => {
+            /* 部位草稿是从树节点展开来的，带了 depth / children 这类只给界面看的字段，
+               所以只比这几个业务字段，别拿整份 JSON 跟库里的行比。 */
+            const origin = data?.locations.find((l) => l.id === locDraft.id);
+            const sub = { name: locDraft.name, kind: locDraft.kind, parentId: locDraft.parentId };
+            const base = origin
+              ? { name: origin.name, kind: origin.kind, parentId: origin.parentId }
+              : null;
+            return !hasEdits(sub, base) || window.confirm('这个窗口里还有没保存的内容，确定关闭？');
+          }}
           footer={
             <>
               <Button variant="quiet" onClick={() => setLocDraft(null)}>取消</Button>

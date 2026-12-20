@@ -259,7 +259,7 @@ export function OrgStructureSheet({
         className="input"
         key={`${post.id}:${post.name}`}
         aria-label="岗位名称"
-        title="回车保存，Esc 还原"
+        title="回车或移开光标即保存，Esc 还原"
         {...nameField(post.name, (v) => renamePost(post, v))}
       />
       {withPerson ? (
@@ -396,7 +396,7 @@ export function OrgStructureSheet({
                     className="input"
                     key={`${dept.id}:${dept.name}`}
                     aria-label="部门名称"
-                    title="回车保存，Esc 还原；改名会同步人员台账的归口与负责人岗位名"
+                    title="回车或移开光标即保存，Esc 还原；改名会同步人员台账的归口与负责人岗位名"
                     {...nameField(dept.name, (v) => renameDept(dept.id, dept.name, v))}
                   />
                   <Button size="sm" variant="quiet" disabled={busy || di === 0} onClick={() => void moveDept(di, -1)} aria-label="部门上移">

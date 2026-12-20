@@ -5,7 +5,7 @@
  * 这里只按参数求值；用户自建的分部分项（国标里没有的）存在 hw_def，等级人工判。
  * 台账行保存「等级 + 命中说明」快照，导出时不再重算——参数改了要重新保存才更新。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/core/api';
 import { blankValues, formatParams, judgeStd, LEVEL_LABEL, LEVEL_SHORT, levelTone } from '@/core/hazard';
 import type {
@@ -87,6 +87,13 @@ export function HazardWorkTab({
   const [cat, setCat] = useState('all');
   const [level, setLevel] = useState('all');
   const [draft, setDraft] = useState<Draft | null>(null);
+  /** 打开录入弹窗那一刻的草稿快照：关窗口前拿它比一下，有改动就先问一句 */
+  const draftOrigin = useRef('');
+  useEffect(() => {
+    if (draft && !draftOrigin.current) draftOrigin.current = JSON.stringify(draft);
+    if (!draft) draftOrigin.current = '';
+  }, [draft]);
+  const draftHasEdits = () => !!draft && JSON.stringify(draft) !== draftOrigin.current;
   const [defDraft, setDefDraft] = useState<DefDraft | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -702,6 +709,7 @@ col.c5 { width: 11%; } col.c6 { width: 20%; } col.c7 { width: 9%; }
         <Sheet
           title={draft.id ? '编辑危大工程' : '录入危大工程'}
           onClose={() => setDraft(null)}
+          onBeforeClose={() => !draftHasEdits() || window.confirm('这条录入还没保存，确定关闭？')}
           footer={
             <>
               <Button variant="quiet" onClick={() => setDraft(null)}>
@@ -945,6 +953,10 @@ col.c5 { width: 11%; } col.c6 { width: 20%; } col.c7 { width: 9%; }
         <Sheet
           title={defDraft.id ? '编辑自建分部分项' : '新建自建分部分项'}
           onClose={() => setDefDraft(null)}
+          onBeforeClose={() =>
+            !(defDraft.name.trim() || defDraft.note.trim() || defDraft.params.length) ||
+            window.confirm('这条自建分部分项还没保存，确定关闭？')
+          }
           footer={
             <>
               <Button variant="quiet" onClick={() => setDefDraft(null)}>

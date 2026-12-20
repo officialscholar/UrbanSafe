@@ -9,6 +9,7 @@ import type {
 } from '@/core/types';
 import { Button, ComboCell, Empty, ExportsButton, Field, PhotoBox, Sheet, SigToggle } from '@/ui';
 import { sigOn, toggleSigOff } from '@/core/signature';
+import { AUTOSAVE_DELAY, useFlushOnLeave } from '@/core/useFlushOnLeave';
 
 /* 安全违约处罚单：按公司标准表开单，导出 Word / PDF
    - 表格里的项目名称、项目经理、检查人员、班组都从基础数据来，开单时不用手打
@@ -315,6 +316,9 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
 
   const filledReasons = draft.reasons.filter((r) => r.trim());
   const canSave = draft.unit.trim() !== '' && filledReasons.length > 0;
+  /** 关窗口/切页时判断「这条能不能存」，得读此刻的值 */
+  const canSaveRef = useRef(false);
+  canSaveRef.current = canSave;
 
   /* ---------------- 保存 ---------------- */
 
@@ -354,12 +358,18 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
     [projectId],
   );
 
-  /** 改完停手 1.2 秒自动保存；Ctrl+S 立即保存 */
+  /** 输入停顿 0.6 秒自动保存；Ctrl+S 立即保存 */
   useEffect(() => {
     if (!dirty || !canSave) return;
-    const t = window.setTimeout(() => void save(true), 1200);
+    const t = window.setTimeout(() => void save(true), AUTOSAVE_DELAY);
     return () => window.clearTimeout(t);
   }, [dirty, canSave, save, draft]);
+
+  /* 切走 / 最小化 / 关窗口前补写一次（录入即保存的兜底） */
+  useFlushOnLeave(() => {
+    if (dirty && canSaveRef.current) return save(true);
+    return undefined;
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -664,7 +674,7 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
         />
         <ExportsButton onClick={openExports} />
         <div style={{ flex: 1 }} />
-        <span className="save-state" title="改完停手 1.2 秒自动保存，也可以按 Ctrl+S">
+        <span className="save-state" title="输入停顿 0.6 秒自动保存，也可以按 Ctrl+S">
           {saving
             ? '正在保存…'
             : dirty

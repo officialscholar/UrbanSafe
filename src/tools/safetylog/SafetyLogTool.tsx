@@ -11,6 +11,7 @@ import type {
 } from '@/core/types';
 import { Badge, Button, ComboCell, Empty, ExportsButton, Field, Sheet, SigToggle } from '@/ui';
 import { sigOn, toggleSigOff } from '@/core/signature';
+import { AUTOSAVE_DELAY, useFlushOnLeave } from '@/core/useFlushOnLeave';
 
 /** 天气常用值，可直接输入别的写法 */
 const WEATHERS = [
@@ -655,14 +656,20 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
     [projectId, loadMonth],
   );
 
-  /* 停手 1.2 秒自动落库；只是敲了个签名人不算内容，不会凭空建出空日志 */
+  /* 停手 0.6 秒自动落库；只是敲了个签名人不算内容，不会凭空建出空日志 */
   useEffect(() => {
     if (!dirty || !hasLogContent(draft)) return;
     const timer = setTimeout(() => {
       void save(true);
-    }, 1200);
+    }, AUTOSAVE_DELAY);
     return () => clearTimeout(timer);
   }, [draft, dirty, save, saveTick]);
+
+  /* 切走 / 最小化 / 关窗口前，把还没落库的内容补写一次（录入即保存的兜底） */
+  useFlushOnLeave(() => {
+    if (dirty && hasLogContent(draftRef.current)) return save(true);
+    return undefined;
+  });
 
   /* Ctrl/⌘ + S 立刻保存 */
   useEffect(() => {
@@ -836,7 +843,7 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
           <span className="toolbar-meta">
             本月已填 {logs.length} / {monthDays} 天 · 本页已写 {filled} / 8 段
           </span>
-          <span className="save-state" title="改完停手 1.2 秒自动保存，也可以按 Ctrl+S">
+          <span className="save-state" title="输入停顿 0.6 秒自动保存，也可以按 Ctrl+S">
             {saving
               ? '正在保存…'
               : dirty

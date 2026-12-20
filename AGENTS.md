@@ -69,6 +69,13 @@ npm run ui:check     # scripts/check-conventions.mjs，9 条约定（R1–R9）�
 - **人员岗位与工种是两条线**：岗位（`person.role`）只写岗位，类别由 `personCategoryOfRole()` 从岗位推断（管理 / 一线），**不新增库列**；工种/专业（`person.trade`）的候选集由 `tradeOptionsForRole()` 按类别切换，管理岗给「专业」、一线岗给「工种」。清单外的旧值必须能以「（原值）」保留，编辑一次不许静默改值；
 - **单位类型权重有两处**：`constants.ts` 的 `ORG_KIND_WEIGHT`（界面排序）与 `basic.rs` 的 `PERSON_ORDER` / `CREW_ORDER`（出厂默认顺序）必须同步，新增单位类型时一起改；
 - 无障碍：正文对比度 ≥ 4.5:1，大字 ≥ 3:1，支持 `prefers-reduced-motion`，交互元素带可访问名称。
+- **录入即保存（2026-12-20 定调）**：任何录入界面都不许「填完还要点保存才落库」。长文本与表格逐格录入用
+  `AUTOSAVE_DELAY`（600ms，`src/core/useFlushOnLeave.ts`）落库，并挂 `useFlushOnLeave()` 在
+  pagehide / beforeunload / visibilitychange / 组件卸载四处补写（回调里读 ref，别用闭包里的旧 state）；
+  工具条要有「已保存 时:分」回执 + Ctrl+S；点选类（复核状态、完成情况、勾选）在 onChange 里直接写；
+  行内改名回车与**失焦**都提交、Esc 还原；「提交一条记录」的弹窗（人员档案、危大条目）保留保存按钮，
+  但必须给 `Sheet` 传 `onBeforeClose`，有改动先 `window.confirm`（判据 `hasEdits()`，`src/ui/index.tsx`）。
+  自检式提问：**打完最后一个字、不点任何按钮、直接关窗口，数据还在吗？**
 
 本项目是安全管理的重录入工具（台账、表单、文书导出为主），**信息密度与可读性优先于视觉花哨**：表格、表单、列表是主角，界面 chrome 要克制。
 

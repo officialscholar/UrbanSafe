@@ -150,19 +150,31 @@ export function Sheet({
   children,
   footer,
   onClose,
+  onBeforeClose,
 }: {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
   onClose: () => void;
+  /** 关之前问一句：返回 false 就不关。用于「还有没保存的输入」时拦一下，
+   *  Esc、点遮罩、右上 ✕ 三个出口都会先过这里，别让用户打了一半的东西悄悄没了。 */
+  onBeforeClose?: () => boolean;
 }) {
+  const tryClose = () => {
+    if (onBeforeClose && !onBeforeClose()) return;
+    onClose();
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (onBeforeClose && !onBeforeClose()) return;
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, onBeforeClose]);
 
   /*
    * 弹窗挂到 body 上，不留在工具页里：
@@ -170,7 +182,7 @@ export function Sheet({
    * 弹窗就会偏到右上角、还被 .canvas 的滚动区裁掉一截。
    */
   return createPortal(
-    <div className="backdrop" onClick={onClose} role="presentation">
+    <div className="backdrop" onClick={tryClose} role="presentation">
       <div
         className="sheet"
         role="dialog"
@@ -181,7 +193,7 @@ export function Sheet({
         <header className="sheet-head">
           <span className="sheet-title">{title}</span>
           <div style={{ flex: 1 }} />
-          <Button variant="quiet" onClick={onClose} aria-label="关闭">
+          <Button variant="quiet" onClick={tryClose} aria-label="关闭">
             ✕
           </Button>
         </header>
@@ -191,6 +203,25 @@ export function Sheet({
     </div>,
     document.body,
   );
+}
+
+/** 表单草稿里有没有还没提交的改动。
+ *  编辑既有记录（origin 有值）逐字段比；新增（origin 为空）看有没有填过东西——
+ *  只为了「关弹窗前拦一下」，不做业务校验。 */
+export function hasEdits<T extends Record<string, unknown>>(
+  draft: T | null,
+  origin: T | null | undefined,
+): boolean {
+  if (!draft) return false;
+  if (origin) return JSON.stringify(draft) !== JSON.stringify(origin);
+  return Object.entries(draft).some(([k, v]) => {
+    if (k === 'id' || k === 'projectId' || k === 'parentId') return false;
+    if (typeof v === 'number') return v !== 0;
+    if (typeof v === 'string') return v.trim() !== '';
+    if (Array.isArray(v)) return v.length > 0;
+    if (typeof v === 'boolean') return v;
+    return v != null;
+  });
 }
 
 export function Empty({ icon = '◇', title, hint }: { icon?: string; title: string; hint?: string }) {

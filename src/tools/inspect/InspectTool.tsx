@@ -10,6 +10,7 @@ import type {
 } from '@/core/types';
 import { Button, ComboCell, Empty, ExportsButton, Field, MenuSelect, PhotoBox, Sheet, SigToggle } from '@/ui';
 import { sigOn, toggleSigOff } from '@/core/signature';
+import { AUTOSAVE_DELAY, useFlushOnLeave } from '@/core/useFlushOnLeave';
 
 /* 检查记录：一次检查录一遍，出三张表
    - 检查记录表 / 整改通知书 / 整改回复都按上传的原件模板回填，版式由后端保证
@@ -414,6 +415,8 @@ export default function InspectTool({ projectId }: { projectId: string }) {
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  /** 关窗口/切页时判断「这条能不能存」，得读此刻的值，不能靠闭包 */
+  const canSaveRef = useRef(false);
   const savingRef = useRef(false);
   const slotRef = useRef(slot);
   slotRef.current = slot;
@@ -623,6 +626,7 @@ export default function InspectTool({ projectId }: { projectId: string }) {
   };
 
   const canSave = draft.checkDate.trim() !== '' && draft.checkTypes.length > 0;
+  canSaveRef.current = canSave;
 
   /* ---------------- 保存 ---------------- */
 
@@ -672,9 +676,15 @@ export default function InspectTool({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     if (!dirty || !canSave) return;
-    const t = window.setTimeout(() => void save(true), 1200);
+    const t = window.setTimeout(() => void save(true), AUTOSAVE_DELAY);
     return () => window.clearTimeout(t);
   }, [dirty, canSave, save, draft]);
+
+  /* 切走 / 最小化 / 关窗口前补写一次（录入即保存的兜底） */
+  useFlushOnLeave(() => {
+    if (dirty && canSaveRef.current) return save(true);
+    return undefined;
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -968,7 +978,7 @@ export default function InspectTool({ projectId }: { projectId: string }) {
           复制上一条
         </Button>
         <div style={{ flex: 1 }} />
-        <span className="save-state" title="改完停手 1.2 秒自动保存，也可以按 Ctrl+S">
+        <span className="save-state" title="输入停顿 0.6 秒自动保存，也可以按 Ctrl+S">
           {saving
             ? '正在保存…'
             : dirty
