@@ -2,6 +2,12 @@
 
 版本号同时写在 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 与三个 crate 的 `Cargo.toml`（`urbsafe-core`、`urbsafe-cli`、`urbsafe`）里，发布时六处一起改。
 
+## 未发布
+
+**修复**
+
+- 程序**启动时**再清一次更新换下来的旧副本（`UrbanSafe.exe.old-*`、`WebView2Loader.dll.old-*`）。更新那一刻旧 exe / dll 还被当前进程映射着，Windows 不允许删除，只能等到下次启动、旧进程退出后才删得掉；不补这一步，首次更新后目录里会一直并排躺着两份旧副本。
+
 ## 0.1.4 — 2026-12-20
 
 **软件更新（修复）**

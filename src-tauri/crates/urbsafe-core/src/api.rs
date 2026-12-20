@@ -594,7 +594,11 @@ pub fn update_apply(db: &Path, name: &str) -> Result<Value, String> {
 ///
 /// 排序键取名字里 `-old-` 后面的时间戳（`pack::stamp()` 是毫秒数，数值比较才可靠，
 /// 短名如 `-old-1000` 与 13 位时间戳按字符串比会排错）；名字不是纯数字时退回修改时间。
-fn trim_old_copies(dir: &Path) {
+///
+/// 注意：**刚被换下来的旧 exe / dll 在本进程运行时删不掉**（文件被映射着，Windows
+/// 会拒绝删除），所以除了更新后调一次，程序启动时也要再调一次——那时上一轮的映像
+/// 已经随旧进程退出而释放，目录才真正收敛到 1 份。
+pub fn trim_old_copies(dir: &Path) {
     for base in ["UrbanSafe.exe.old-", "WebView2Loader.dll.old-"] {
         let Ok(rd) = std::fs::read_dir(dir) else { continue };
         let mut olds: Vec<((u128, std::time::SystemTime), PathBuf)> = rd

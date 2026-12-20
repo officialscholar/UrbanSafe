@@ -1260,6 +1260,11 @@ fn main() {
             };
             // 删记录、换图之后留下的孤儿照片，趁启动时清掉
             let _ = media::gc(&conn);
+            // 上一轮更新换下来的旧 exe / dll 在「更新那一刻」删不掉（映像被占用），
+            // 到了这次启动已经随旧进程退出释放，只留最近 1 份，目录不会越堆越满
+            if let Some(app_dir) = path.parent().and_then(|p| p.parent()) {
+                urbsafe_core::api::trim_old_copies(app_dir);
+            }
             app.manage(AppState {
                 conn: Mutex::new(conn),
                 db_path: path,
