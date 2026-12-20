@@ -29,15 +29,12 @@ export default function HazardTool({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
-  /** 筛选条件（前端筛，台账量级不大，省一次往返） */
+  /** 筛选条件（前端筛，台账量级不大，省一次往返）
+   *  2026-12-20 用户定调：只留「整改状态」与「检查日期」两项，其余（来源 / 处罚 /
+   *  受检单位 / 部位 / 关键词）全部撤掉——要查某单位某部位的，去检查记录里查。 */
   const [status, setStatus] = useState<string[]>([]);
-  const [source, setSource] = useState<string[]>([]);
-  const [penalty, setPenalty] = useState<string[]>([]);
-  const [unit, setUnit] = useState<string[]>([]);
-  const [location, setLocation] = useState<string[]>([]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [keyword, setKeyword] = useState('');
 
   const refresh = useCallback(async () => {
     try {
@@ -52,29 +49,14 @@ export default function HazardTool({
     void refresh();
   }, [refresh, projectId]);
 
-  const units = useMemo(
-    () => [...new Set(rows.map((r) => r.unit).filter(Boolean))].sort(),
-    [rows],
-  );
-  const locations = useMemo(
-    () => [...new Set(rows.map((r) => r.location).filter(Boolean))].sort(),
-    [rows],
-  );
-
   const shown = useMemo(() => {
-    const kw = keyword.trim();
     return rows.filter((r) => {
       if (status.length && !status.includes(statusOf(r))) return false;
-      if (source.length && !source.includes(r.source === 'log' ? '安全日志' : '检查记录')) return false;
-      if (penalty.length && !penalty.includes(r.penaltyId ? '已处罚' : '未处罚')) return false;
-      if (unit.length && !unit.includes(r.unit)) return false;
-      if (location.length && !location.includes(r.location)) return false;
       if (from && r.checkDate < from) return false;
       if (to && r.checkDate > to) return false;
-      if (kw && !`${r.unit} ${r.location} ${r.detail} ${r.serial}`.includes(kw)) return false;
       return true;
     });
-  }, [rows, status, source, penalty, unit, location, from, to, keyword]);
+  }, [rows, status, from, to]);
 
   const stats = useMemo(() => {
     const total = shown.length;
@@ -149,17 +131,11 @@ export default function HazardTool({
 
   const clearFilters = () => {
     setStatus([]);
-    setSource([]);
-    setPenalty([]);
-    setUnit([]);
-    setLocation([]);
     setFrom('');
     setTo('');
-    setKeyword('');
   };
 
-  const filtered =
-    status.length || source.length || penalty.length || unit.length || location.length || from || to || keyword;
+  const filtered = status.length > 0 || from !== '' || to !== '';
 
   return (
     <div className="canvas-inner">
@@ -168,7 +144,9 @@ export default function HazardTool({
           <span className="card-title">整改情况</span>
           <div style={{ flex: 1 }} />
           {note ? <span className="card-hint">{note}</span> : null}
-          <Button onClick={() => void exportCsv()}>导出台账</Button>
+          <Button size="sm" variant="primary" onClick={() => void exportCsv()}>
+            导出台账
+          </Button>
           <ExportsButton onClick={() => void openDir()} />
         </div>
 
@@ -210,50 +188,6 @@ export default function HazardTool({
             />
           </div>
           <div className="chip-field">
-            <span>来源</span>
-            <MenuSelect
-              value={source}
-              options={['检查记录', '安全日志']}
-              onChange={setSource}
-              multiple
-              placeholder="全部"
-              ariaLabel="按隐患来源筛选"
-            />
-          </div>
-          <div className="chip-field">
-            <span>处罚</span>
-            <MenuSelect
-              value={penalty}
-              options={['未处罚', '已处罚']}
-              onChange={setPenalty}
-              multiple
-              placeholder="全部"
-              ariaLabel="按处罚状态筛选"
-            />
-          </div>
-          <div className="chip-field">
-            <span>受检单位</span>
-            <MenuSelect
-              value={unit}
-              options={units}
-              onChange={setUnit}
-              multiple
-              placeholder="全部"
-              ariaLabel="按受检单位筛选"
-            />
-          </div>
-          <div className="chip-field">
-            <span>部位</span>
-            <MenuSelect
-              value={location}
-              options={locations}
-              onChange={setLocation}
-              multiple
-              placeholder="全部"
-              ariaLabel="按部位筛选"
-            />
-          </div>
-          <div className="chip-field">
             <span>检查日期</span>
             <div className="chip-row">
               <input
@@ -273,14 +207,6 @@ export default function HazardTool({
               />
             </div>
           </div>
-          <input
-            className="input"
-            style={{ flex: '0 0 180px', width: 180 }}
-            placeholder="搜部位 / 情况 / 编号"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            aria-label="搜索隐患"
-          />
           {filtered ? (
             <Button variant="quiet" size="sm" onClick={clearFilters}>
               清除筛选

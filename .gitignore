@@ -47,4 +47,5 @@ src-tauri/crates/urbsafe-core/exports/
 src-tauri/gen/
 
 
-promo/   # 抖音推广素材（视频/音频体积大，不进公开仓库）
+# 抖音推广素材（视频/音频体积大，不进公开仓库）
+promo/

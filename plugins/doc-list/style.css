@@ -20,13 +20,14 @@
 
 /* 自绘触发器，不用原生 select：WebView2 里带 appearance:none 的 select 顶边会多一条灰杠 */
 .dl-dir {
+  min-height: 32px;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  height: 44px;
+  height: 32px;
   padding: 0 var(--space-3);
-  font-size: var(--text-subhead);
+  font-size: var(--text-callout);
   font-weight: var(--font-weight-medium);
   text-align: left;
   cursor: pointer;
@@ -44,7 +45,7 @@
 .dl-dir-chev { flex: 0 0 auto; display: inline-flex; width: 14px; height: 14px; color: var(--label-tertiary); }
 .dl-dir-chev svg { width: 14px; height: 14px; }
 
-.dl-search { flex: 0 1 280px; height: 44px; min-width: 200px; }
+.dl-search { flex: 0 1 280px; height: 32px; min-height: 32px; min-width: 200px; font-size: var(--text-callout); }
 
 /* 完成情况筛选：和类别下拉同规格，只是窄一档 */
 .dl-select-st { flex: 0 0 176px; min-width: 150px; }
@@ -331,3 +332,4 @@
   .dl-select-st { flex: 0 0 160px; }
   .dl-search { flex: 1 1 220px; }
 }
+

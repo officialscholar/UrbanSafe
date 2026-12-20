@@ -830,12 +830,7 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
         />
         <ExportsButton onClick={openExports} />
         {draft.id ? (
-          <Button
-            size="sm"
-            variant="quiet"
-            style={{ color: 'var(--system-red)' }}
-            onClick={() => setConfirmDelete(true)}
-          >
+          <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
             删除当天日志
           </Button>
         ) : null}

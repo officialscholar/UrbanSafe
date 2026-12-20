@@ -71,7 +71,7 @@
 
 .risk-lite input,
 .risk-lite select {
-  height: 36px;
+  height: 32px;
   padding: 0 var(--space-2-5);
   border: 1px solid var(--separator);
   border-radius: var(--radius-md);
@@ -89,7 +89,7 @@
 }
 
 .risk-lite button {
-  height: 36px;
+  height: 32px;
   padding: 0 var(--space-4);
   border: 0;
   border-radius: 999px;

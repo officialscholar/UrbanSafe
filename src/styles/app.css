@@ -1143,9 +1143,17 @@ table.data .btn-sm {
   color: #fff;
 }
 
+/* 次动作 = 白底 + 1px 细边 + 主文字色，和工具条上的「导出文件夹」chip 同一族。
+   浅蓝底蓝字那套已废弃：一个页面里蓝字按钮太多，看着像一排主按钮。 */
 .btn-secondary {
-  background: rgba(0, 122, 255, 0.1);
-  color: var(--system-blue);
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  border: 1px solid var(--separator-opaque);
+}
+
+.btn-secondary:hover {
+  background: var(--fill-quaternary);
+  border-color: var(--separator);
 }
 
 .btn-quiet {
@@ -3350,3 +3358,87 @@ table.data td.cell-wrap {
   color: var(--label-secondary);
 }
 .orgchart-hidden li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* =====================================================================
+   工具条控件统一（2026-12-20 定稿，规则见 AGENTS.md 第二节）
+   ——一行工具条里的按钮 / 输入 / 下拉 / 分段一律 32px 高、13px 字、8px 间距；
+   ——卡片头（card-head）里的动作按钮同样 32px，不再用 44px 大按钮压卡片；
+   ——正文表单、弹窗底部、空态 CTA 仍是 44px（HIG 触控目标），表格单元格 44px 不变。
+   新增工具请直接复用这些类，别自己写 height。 ===================================================================== */
+.filters > .btn,
+.filters > .btn-sm,
+.filters > .chip-btn,
+.filters > .input,
+.filters > .select,
+.filters > .menu-select > .menu-trigger,
+.filters .chip-field > .input,
+.filters--inline .chip-row > .input,
+.toolbar-right > .btn,
+.toolbar-right > .btn-sm,
+.toolbar-right > .chip-btn,
+.card-head > .btn,
+.card-head > .btn-sm,
+.card-head > .chip-btn,
+.hazard-bar .btn,
+.hazard-bar .input,
+.hazard-bar .menu-trigger,
+.ledger-filters .btn,
+.ledger-filters > .input,
+.ledger-filters .menu-trigger {
+  min-height: 32px;
+  height: 32px;
+  font-size: var(--text-callout);
+}
+
+/* 工具条里的输入/下拉保持细边白底，视觉重量与 chip 按钮一致 */
+.filters > .input,
+.filters .chip-field > .input,
+.filters > .menu-select > .menu-trigger,
+.toolbar-right .input {
+  padding-top: 0;
+  padding-bottom: 0;
+  border-color: var(--separator-opaque);
+  background: var(--bg-primary);
+}
+
+/* 工具条左端控件与右端动作的基线：两者共中线 */
+.filters,
+.toolbar-right {
+  align-items: center;
+}
+
+
+
+/* 筛选条里「标签 + 自绘下拉」这一组的触发器同样压到 32（menu-select 容器随内容收缩） */
+.filters .chip-field .menu-select > .menu-trigger,
+.filters--inline .chip-field .menu-select > .menu-trigger {
+  min-height: 32px;
+  height: 32px;
+  font-size: var(--text-callout);
+}
+
+/* 工具条右侧/卡片头里的「下拉菜单」触发器同样 32（检查记录的「复制上一条」旁那类） */
+.toolbar-right .menu-select > .menu-trigger,
+.toolbar-right > .menu-select > .menu-trigger,
+.card-head .menu-select > .menu-trigger,
+.card-head > .menu-select > .menu-trigger,
+.hazard-bar .menu-select > .menu-trigger,
+.ledger-filters .menu-select > .menu-trigger {
+  min-height: 32px;
+  height: 32px;
+  font-size: var(--text-callout);
+}
+
+/* 工具条里的「主按钮 + 下拉」（如检查记录「保存 / 导出」）同样 32：它的 .btn 是 menu-select 的子元素，
+   上面那批 .filters > .btn 直接子选择器管不到。 */
+.filters .menu-select > .btn,
+.filters > .menu-select > .btn,
+.toolbar-right .menu-select > .btn,
+.toolbar-right > .menu-select > .btn,
+.card-head .menu-select > .btn,
+.hazard-bar .menu-select > .btn,
+.ledger-filters .menu-select > .btn {
+  min-height: 32px;
+  height: 32px;
+  font-size: var(--text-callout);
+}

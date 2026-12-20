@@ -19,13 +19,14 @@
 .proc-select { flex: 0 1 380px; min-width: 240px; }
 /* 目录用自绘触发器替原生 select：WebView2 里 appearance:none 的 select 顶边会多画一条灰杠 */
 .proc-dir {
+  min-height: 32px;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  height: 44px;
+  height: 32px;
   padding: 0 var(--space-3);
-  font-size: var(--text-subhead);
+  font-size: var(--text-callout);
   font-weight: var(--font-weight-medium);
   text-align: left;
   cursor: pointer;
@@ -43,7 +44,7 @@
 .proc-dir-text.is-empty { color: var(--label-tertiary); font-weight: var(--font-weight-regular); }
 .proc-dir-chev { flex: 0 0 auto; display: inline-flex; width: 14px; height: 14px; color: var(--label-tertiary); }
 .proc-dir-chev svg { width: 14px; height: 14px; }
-.proc-search { flex: 0 1 240px; height: 44px; }
+.proc-search { flex: 0 1 240px; height: 32px; min-height: 32px; font-size: var(--text-callout); }
 
 /* 编辑态：工种 / 设备 用分段控件，不再用原生 select */
 .proc-seg {
@@ -53,7 +54,7 @@
   border-radius: var(--radius-input);
 }
 .proc-seg button {
-  height: 40px;
+  height: 32px;
   padding: 0 var(--space-4);
   border: 0;
   border-radius: calc(var(--radius-input) - 2px);
@@ -75,7 +76,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.proc-bar [data-act='new'] { height: 36px; }
+.proc-bar [data-act='new'] { height: 32px; }
 
 /* 「导出文件夹」：与宿主 .chip-btn 同规格（32px 胶囊 + 细边 + 文件夹图标），
    位置和其他工具的 ExportsButton 一样跟在左侧控件后面，不塞进导出菜单 */
@@ -422,3 +423,6 @@
 }
 
 .proc-loading { padding: var(--space-8) 0; text-align: center; color: var(--label-secondary); }
+
+
+

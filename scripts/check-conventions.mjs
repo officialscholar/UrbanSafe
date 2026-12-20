@@ -1,4 +1,4 @@
-// 界面/导出约定自检：把「反复被改回去」的规矩做成机器能查的 9 条，改坏了直接报红。
+// 界面/导出约定自检：把「反复被改回去」的规矩做成机器能查的 10 条，改坏了直接报红。
 // 用法：npm run ui:check（或 node scripts/check-conventions.mjs）
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -176,6 +176,43 @@ const lineOf = (text, index) => text.slice(0, index).split('\n').length;
     }
   }
   if (!bad) pass(`R9 命令表不许漂移（${uiCmds.size} 条）`);
+}
+
+/* 10. 工具条控件统一 32px：宿主那份在 app.css 的「工具条控件统一」块里，
+ *     插件自己在 style.css 里跟；高度只许 28 / 32（mini / 常规），
+ *     出现 36 / 40 / 44 就是又长回去了——工具条看起来会参差。 */
+{
+  const BAR_SEL = /(\.(ls|proc|dl|kb|rl)-(bar|btn|chip|dir|search|toolbar)|\.risk-lite (button|input|select)|\bproc-dir\b|\bdl-dir\b)/;
+  /* 图标 svg / 箭头是 14px 的正常尺寸，不算控件高度 */
+  const SKIP_SEL = /svg|chev|caret|icon/;
+  const ALLOWED = new Set([28, 32]);
+  let bad = 0;
+
+  const css = read('src/styles/app.css');
+  if (!/工具条控件统一/.test(css)) {
+    bad += 1;
+    fail('R10 工具条控件统一 32px', 'src/styles/app.css', 1, '缺「工具条控件统一」区块，别把工具条高度规则删掉');
+  }
+
+  const pluginCss = walk('plugins').filter((f) => f.endsWith('.css'));
+  for (const f of pluginCss) {
+    const t = read(f);
+    const re = /([^{}]+)\{([^}]*)\}/g;
+    let m;
+    while ((m = re.exec(t))) {
+      const sel = m[1].trim();
+      const body = m[2];
+      if (!BAR_SEL.test(sel) || SKIP_SEL.test(sel)) continue;
+      const h = body.match(/(?:^|[;\s])height:\s*(\d+)px/);
+      if (!h) continue;
+      const v = Number(h[1]);
+      if (!ALLOWED.has(v)) {
+        bad += 1;
+        fail('R10 工具条控件统一 32px', f, lineOf(t, m.index), `${sel} 高 ${v}px，工具条只许 28/32`);
+      }
+    }
+  }
+  if (!bad) pass('R10 工具条控件统一 32px');
 }
 
 const bad = results.filter((r) => !r.ok);
