@@ -1102,6 +1102,16 @@
     render: function (el, ctx) {
       var chapters = [];
       var custom = [];
+      /* 封面要素与交底表流水号按工程分开存：cover/<工程id>、serial/<工程id>。
+         封面上的工程名、单位、签发人、序号都是逐项目的事，以前全工程共用一份，
+         切工程还印着上一个项目的封面。自定义规程（custom）是企业级知识，仍全局共用。 */
+      var pid = (ctx.project && ctx.project.id) || 'default';
+      function kCover() {
+        return KEY_COVER + '/' + pid;
+      }
+      function kSerial() {
+        return KEY_SERIAL + '/' + pid;
+      }
       var cover = {
         serial: '',
         company: '中国五冶集团有限公司',
@@ -1228,10 +1238,50 @@
         /* 量不到就等第一次打开时再量 */
       }
 
+      /* 先读本工程的键；没有就把老键（全工程共用）那份搬过来，并落回本工程的键。
+         老键从此不再读。cover 搬过来时把工程名改成本工程名，免得印上一个项目的名字。 */
+      function readScoped(nk, ok, fix) {
+        return ctx.data
+          .get(nk)
+          .catch(function () {
+            return null;
+          })
+          .then(function (v) {
+            if (v) return v;
+            return ctx.data
+              .get(ok)
+              .catch(function () {
+                return null;
+              })
+              .then(function (old) {
+                if (!old) return null;
+                var out = fix ? fix(old) : old;
+                ctx.data.set(nk, out).catch(function () {});
+                /* 老键搬完就删掉：留着的话，换到另一个工程又会把同一份封面搬过去 */
+                ctx.data.delete(ok).catch(function () {});
+                return out;
+              });
+          });
+      }
+
+      function fixCoverProject(raw) {
+        try {
+          var c = JSON.parse(raw);
+          if (c && typeof c === 'object') {
+            var name = (ctx.project && ctx.project.name) || '';
+            if (name) c.project = name;
+            return JSON.stringify(c);
+          }
+        } catch (e) {
+          /* 存档坏了就原样搬，后面 hydrate 自己会兜 */
+        }
+        return raw;
+      }
+
       function persistCover() {
         if (saveTimer) window.clearTimeout(saveTimer);
         saveTimer = window.setTimeout(function () {
-          ctx.data.set(KEY_COVER, JSON.stringify(cover)).catch(function () {});
+          ctx.data.set(kCover(), JSON.stringify(cover)).catch(function () {});
         }, 500);
       }
 
@@ -1277,7 +1327,7 @@
       }
 
       function saveSerial() {
-        ctx.data.set(KEY_SERIAL, JSON.stringify(serial)).catch(function () {});
+        ctx.data.set(kSerial(), JSON.stringify(serial)).catch(function () {});
       }
 
       function takeSerial() {
@@ -2184,8 +2234,8 @@
       var pending = Promise.all([
         loadLibrary(),
         ctx.data.get(KEY_CUSTOM).catch(function () { return null; }),
-        ctx.data.get(KEY_COVER).catch(function () { return null; }),
-        ctx.data.get(KEY_SERIAL).catch(function () { return null; }),
+        readScoped(kCover(), KEY_COVER, fixCoverProject),
+        readScoped(kSerial(), KEY_SERIAL),
         ctx.api.signatureList().catch(function () { return []; }),
         ctx.api.basicData().catch(function () { return null; }),
       ])

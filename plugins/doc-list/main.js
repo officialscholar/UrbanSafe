@@ -104,6 +104,12 @@
       var saveTimer = null;
       var stKey = '';       // 正在编辑的单元格（'3|1.2'）
       var stAnchor = null;  // 正在编辑的胶囊按钮
+      /* 完成情况按工程分开存：status/<工程id>。资料"收齐没"是逐项目的事，
+         以前一个键全工程共用，切工程会看到别的项目勾的状态。 */
+      var pid = (ctx.project && ctx.project.id) || 'default';
+      function stKeyName() {
+        return KEY_ST + '/' + pid;
+      }
 
       el.innerHTML =
         '<div class="dl">' +
@@ -188,7 +194,7 @@
         if (saveTimer) window.clearTimeout(saveTimer);
         saveTimer = window.setTimeout(function () {
           if (destroyed) return;
-          ctx.data.set(KEY_ST, JSON.stringify(STATUS)).catch(function () {});
+          ctx.data.set(stKeyName(), JSON.stringify(STATUS)).catch(function () {});
         }, 400);
       }
 
@@ -684,11 +690,25 @@
             });
           });
           return ctx.data
-            ? ctx.data.get(KEY_ST).catch(function () { return null; })
+            ? ctx.data
+                .get(stKeyName())
+                .catch(function () {
+                  return null;
+                })
+                .then(function (raw) {
+                  if (raw) return { raw: raw, legacy: false };
+                  /* 老版本所有工程共用一个 status 键：第一次读到就归入当前工程 */
+                  return ctx.data.get(KEY_ST).catch(function () {
+                    return null;
+                  }).then(function (old) {
+                    return { raw: old, legacy: !!old };
+                  });
+                })
             : Promise.resolve(null);
         })
-        .then(function (raw) {
+        .then(function (res) {
           if (destroyed) return;
+          var raw = res && res.raw ? res.raw : res;
           if (raw) {
             try {
               STATUS = JSON.parse(raw) || {};
@@ -698,6 +718,18 @@
           }
           dirTextEl.textContent = viewName();
           paint();
+          /* 从老键搬过来的那份落回本工程的键，之后各工程各读各的 */
+          if (res && res.legacy) {
+            ctx.data.set(stKeyName(), JSON.stringify(STATUS)).catch(function () {});
+            /* 老键搬完就删掉：留着的话，换到另一个工程又会把同一份状态搬过去 */
+            ctx.data.delete(KEY_ST).catch(function () {});
+            var n = Object.keys(STATUS).length;
+            if (n && hintEl) {
+              hintEl.textContent =
+                '原有 ' + n + ' 项完成状态已归入当前工程「' +
+                ((ctx.project && ctx.project.name) || '未命名') + '」';
+            }
+          }
         })
         .catch(function (e) {
           if (destroyed) return;

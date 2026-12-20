@@ -18,6 +18,10 @@
   'use strict';
 
   var KEY = 'items';
+  /* 风险清单按工程分开存：items/<工程id>。风险辨识本来就是逐项目的（作业活动、等级、
+     措施都随工序变），以前一个键全工程共用，切工程会看到别的项目的清单。
+     老键 items 保留作迁移来源，搬过一次就不再读。 */
+  var KEY_PREFIX = 'items/';
   var LEVELS = ['低', '一般', '较大', '重大'];
 
   function esc(s) {
@@ -32,6 +36,10 @@
     render: function (el, ctx) {
       var items = [];
       var draft = { act: '', level: '一般', step: '' };
+      var pid = (ctx.project && ctx.project.id) || 'default';
+      function key() {
+        return KEY_PREFIX + pid;
+      }
 
       el.innerHTML =
         '<div class="risk-lite">' +
@@ -57,9 +65,9 @@
         '    </div>' +
         '    <div data-body></div>' +
         '  </div>' +
-        '  <div class="rl-hint">本页数据只存在插件自己的键值空间里，示例用工程「' +
+        '  <div class="rl-hint">风险清单按工程分开记录：当前为「' +
         esc(ctx.project.name) +
-        '」。</div>' +
+        '」，换工程看到的是那一套。</div>' +
         '</div>';
 
       var body = el.querySelector('[data-body]');
@@ -75,7 +83,7 @@
       });
 
       function save() {
-        return ctx.data.set(KEY, JSON.stringify(items)).catch(function (e) {
+        return ctx.data.set(key(), JSON.stringify(items)).catch(function (e) {
           ctx.notify ? ctx.notify('保存失败：' + e) : console.error(e);
         });
       }
@@ -159,17 +167,44 @@
         void save();
       });
 
-      ctx.data
-        .get(KEY)
-        .then(function (raw) {
-          if (!raw) return;
-          try {
-            var parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) items = parsed;
-          } catch (e) {
-            console.warn('风险辨识：插件数据解析失败，按空清单处理', e);
+      function applyRaw(raw) {
+        if (!raw) return false;
+        try {
+          var parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            items = parsed;
+            return true;
           }
-          paint();
+        } catch (e) {
+          console.warn('风险辨识：插件数据解析失败，按空清单处理', e);
+        }
+        return false;
+      }
+
+      ctx.data
+        .get(key())
+        .then(function (raw) {
+          if (applyRaw(raw)) {
+            paint();
+            return;
+          }
+          /* 老版本所有工程共用一个 items 键：第一次读到就归入当前工程，并提示一次 */
+          return ctx.data.get(KEY).then(function (old) {
+            if (!applyRaw(old)) {
+              paint();
+              return;
+            }
+            paint();
+            ctx.data.set(key(), JSON.stringify(items)).catch(function () {});
+            /* 老键搬完就删掉：留着的话，换到另一个工程又会把同一份清单搬过去 */
+            ctx.data.delete(KEY).catch(function () {});
+            var hint = el.querySelector('.rl-hint');
+            if (hint && items.length) {
+              hint.textContent =
+                '风险清单原有 ' + items.length + ' 条已归入当前工程「' +
+                (ctx.project.name || '未命名') + '」，其他工程从空白开始；以后各工程分开记录。';
+            }
+          });
         })
         .catch(function (e) {
           console.error(e);
