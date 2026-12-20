@@ -218,11 +218,34 @@ fn update_check() -> Result<serde_json::Value, String> {
 
 #[tauri::command(async)]
 fn update_download(
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     url: String,
     name: String,
 ) -> Result<serde_json::Value, String> {
-    urbsafe_core::api::update_download(&state.db_path, &url, &name)
+    // 每读 64 KB 发一次进度：界面据此画进度条，不额外开轮询
+    urbsafe_core::api::update_download_with(&state.db_path, &url, &name, |done, total| {
+        use tauri::Emitter;
+        let _ = window.emit(
+            "update-progress",
+            serde_json::json!({ "done": done, "total": total }),
+        );
+    })
+}
+
+/// 把下载好的更新包解压覆盖到程序目录（跳过 data\，旧 exe 留 .old-* 备份）
+#[tauri::command(async)]
+fn update_apply(
+    state: tauri::State<'_, AppState>,
+    name: String,
+) -> Result<serde_json::Value, String> {
+    urbsafe_core::api::update_apply(&state.db_path, &name)
+}
+
+/// 重启程序：exe 已被换掉，重启即进入新版本
+#[tauri::command]
+fn update_restart(app: tauri::AppHandle) {
+    app.restart();
 }
 
 /// 数据文件位置，供「打开数据目录」「备份」使用
@@ -1259,6 +1282,8 @@ fn main() {
             app_version,
             update_check,
             update_download,
+            update_apply,
+            update_restart,
             open_exports_dir,
             kb_scan,
             open_kb_dir,

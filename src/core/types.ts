@@ -825,5 +825,28 @@ export interface UpdateInfo {
 export interface UpdateDownloadResult {
   /** 更新包绝对路径（`data\updates\` 下） */
   path: string;
+  /** 更新包文件名（后续 update_apply 用它定位） */
+  name?: string;
   size: number;
+}
+
+/** 覆盖更新回执（与 Rust `api::update_apply` 同构） */
+export interface UpdateApplyResult {
+  /** 成功写入的文件数 */
+  applied: number;
+  /** 主动跳过的条目数（data\、非法路径等） */
+  skipped: number;
+  /** 被占用 / 无权限而没写成的文件，逐条给人看 */
+  failed: string[];
+  /** 旧程序改名后的文件名，可手动回滚；首次安装时为 null */
+  exeBackup: string | null;
+  /** 程序目录 */
+  appDir: string;
+}
+
+/** 下载进度事件负载（`update-progress`） */
+export interface UpdateProgress {
+  done: number;
+  /** 总字节；HTTP 没给 Content-Length 时为 0 */
+  total: number;
 }

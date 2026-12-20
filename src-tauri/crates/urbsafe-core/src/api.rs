@@ -69,6 +69,8 @@ pub const COMMANDS: &[CmdSpec] = &[
     spec!("app_version", false, "", "当前程序版本（编译期写入）"),
     spec!("update_check", false, "", "检查 GitHub 最新发布，返回版本与便携包地址"),
     spec!("update_download", true, "url, name", "把 GitHub 更新包下载到 data\\updates\\"),
+    spec!("update_apply", true, "name", "解压已下载的更新包，覆盖程序目录（不碰 data\\）"),
+    spec!("update_restart", false, "", "重启程序使更新生效（仅界面）"),
     spec!("db_path", false, "", "数据库文件路径"),
     spec!("db_stamp", false, "", "数据库最近改动时间（毫秒），界面据此感知外部写入"),
     spec!("db_version", false, "", "SQLite data_version：只有其他连接写过库时才变"),
@@ -323,44 +325,253 @@ fn updates_dir(db: &Path) -> PathBuf {
     db.parent().unwrap_or_else(|| Path::new(".")).join("updates")
 }
 
-/// 下载更新包（只从 GitHub 拿 zip），存到 `data\updates\`，返回 `{ path, size }`。
-///
-/// 不自动替换正在运行的 exe：便携版的程序目录里还有 `data\`（库、照片、备份），
-/// 热替换会把用户数据一起冲掉。这里只负责把包完整取回来，替换交给用户在关机后解压，
-/// 出错也能原地退回旧版。
-pub fn update_download(db: &Path, url: &str, name: &str) -> Result<Value, String> {
-    if !name.to_ascii_lowercase().ends_with(".zip") {
+/// 校验并解析更新包路径：只认 `data\updates\` 下、文件名安全的 zip（防路径穿越）
+fn update_target(db: &Path, name: &str) -> Result<PathBuf, String> {
+    let n = name.trim();
+    if !n.to_ascii_lowercase().ends_with(".zip") {
         return Err("更新包必须是 .zip".into());
     }
-    if name.len() > 96
-        || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    if n.len() > 96
+        || !n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
     {
         return Err("更新包文件名不合法".into());
     }
+    Ok(updates_dir(db).join(n))
+}
+
+/// 只从 GitHub 的 https 地址下载
+fn update_url(url: &str) -> Result<String, String> {
     let u = url.trim();
     if !u.starts_with("https://") || !u.contains("github.com/") {
         return Err("只从 GitHub 下载更新包".into());
     }
+    Ok(u.to_string())
+}
+
+/// 下载更新包（只从 GitHub 拿 zip），存到 `data\updates\`，返回 `{ path, name, size }`。
+///
+/// 不自动替换正在运行的 exe：便携版的程序目录里还有 `data\`（库、照片、备份），
+/// 热替换会把用户数据一起冲掉。这里只负责把包完整取回来，替换交给 `update_apply`。
+pub fn update_download(db: &Path, url: &str, name: &str) -> Result<Value, String> {
+    update_download_with(db, url, name, |_, _| {})
+}
+
+/// 带进度的下载：边写盘边回调 `(已下载字节, 总字节)`，总长未知时总字节为 0。
+/// 不把 45 MB 的包整个塞进内存，读一块写一块。
+pub fn update_download_with<F>(
+    db: &Path,
+    url: &str,
+    name: &str,
+    mut progress: F,
+) -> Result<Value, String>
+where
+    F: FnMut(u64, u64),
+{
+    let target = update_target(db, name)?;
+    let u = update_url(url)?;
     let dir = updates_dir(db);
     std::fs::create_dir_all(&dir).map_err(|e| format!("建更新目录失败：{e}"))?;
-    let target = dir.join(name);
     let agent = http_agent(std::time::Duration::from_secs(300))?;
     let resp = agent
-        .get(u)
+        .get(&u)
         .set("User-Agent", "UrbanSafe-Desktop")
         .call()
         .map_err(|e| format!("下载失败：{e}"))?;
+    let total: u64 = resp
+        .header("Content-Length")
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
     let limit: u64 = 200 * 1024 * 1024;
-    let mut buf = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::Read::take(resp.into_reader(), limit), &mut buf)
-        .map_err(|e| format!("下载中断：{e}"))?;
-    if buf.len() < 1024 {
+    let tmp = target.with_extension("zip.part");
+    let mut out = std::fs::File::create(&tmp).map_err(|e| format!("写更新包失败：{e}"))?;
+    let mut reader = std::io::Read::take(resp.into_reader(), limit);
+    let mut buf = [0u8; 64 * 1024];
+    let mut done: u64 = 0;
+    progress(0, total);
+    loop {
+        let n = std::io::Read::read(&mut reader, &mut buf).map_err(|e| format!("下载中断：{e}"))?;
+        if n == 0 {
+            break;
+        }
+        std::io::Write::write_all(&mut out, &buf[..n])
+            .map_err(|e| format!("写更新包失败：{e}"))?;
+        done += n as u64;
+        progress(done, total);
+    }
+    drop(out);
+    if done < 1024 {
+        let _ = std::fs::remove_file(&tmp);
         return Err("下载到的内容太小，不是有效的安装包".into());
     }
-    let tmp = target.with_extension("zip.part");
-    std::fs::write(&tmp, &buf).map_err(|e| format!("写更新包失败：{e}"))?;
+    if total > 0 && done != total {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("下载不完整：{done} / {total} 字节"));
+    }
     std::fs::rename(&tmp, &target).map_err(|e| format!("替换更新包失败：{e}"))?;
-    Ok(serde_json::json!({ "path": shown_path(&target), "size": buf.len() }))
+    Ok(serde_json::json!({ "path": shown_path(&target), "name": name, "size": done }))
+}
+
+/// 把已下载的更新包解压覆盖到程序目录。
+///
+/// 三条硬规矩：
+/// 1. **`data\` 一律不碰**——库、照片、导出、更新包本身都在里面，覆盖等于毁数据；
+/// 2. 正在运行的 `UrbanSafe.exe` 不能直接覆盖：先改名成 `UrbanSafe.exe.old-<时间戳>`
+///    让位，再把新文件放到原位置，旧副本留着可手动回滚；
+/// 3. 其余文件先写同目录 `.part` 再 `copy` 覆盖，个别文件被占用只记进 `failed`，
+///    不中断整体（plugins、knowledge 都是可选的，缺一版不影响启动）。
+pub fn update_apply(db: &Path, name: &str) -> Result<Value, String> {
+    let zip_path = update_target(db, name)?;
+    if !zip_path.exists() {
+        return Err("更新包不在 data\\updates\\ 里，请重新下载".into());
+    }
+    let app_dir = db
+        // 库在 `<程序目录>\data\urbsafe.db`：往上跳两级才是 exe 所在目录
+        .parent()
+        .and_then(|p| p.parent())
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
+    let file = std::fs::File::open(&zip_path).map_err(|e| format!("打开更新包失败：{e}"))?;
+    let mut ar = zip::ZipArchive::new(file).map_err(|e| format!("更新包损坏：{e}"))?;
+
+    // 便携包 zip 里通常套一层 `UrbanSafe_x.y.z_portable/`；所有条目同前缀才剥掉
+    let mut prefix: Option<String> = None;
+    let mut wrapped = true;
+    for i in 0..ar.len() {
+        let f = ar.by_index(i).map_err(|e| format!("读取更新包失败：{e}"))?;
+        let n = f.name().to_string();
+        let Some(first) = n.split('/').next().filter(|s| !s.is_empty()) else {
+            wrapped = false;
+            break;
+        };
+        if !n.contains('/') {
+            wrapped = false;
+            break;
+        }
+        match &prefix {
+            None => prefix = Some(first.to_string()),
+            Some(p) if p != first => {
+                wrapped = false;
+                break;
+            }
+            _ => {}
+        }
+    }
+    let prefix = if wrapped { prefix.unwrap_or_default() } else { String::new() };
+    let strip = if prefix.is_empty() { String::new() } else { format!("{prefix}/") };
+
+    let mut applied = 0usize;
+    let mut skipped = 0usize;
+    let mut failed: Vec<String> = Vec::new();
+    let mut exe_backup: Option<String> = None;
+
+    for i in 0..ar.len() {
+        let mut f = ar.by_index(i).map_err(|e| format!("读取更新包失败：{e}"))?;
+        if f.is_dir() {
+            continue;
+        }
+        let raw = f.name().to_string();
+        let rel = if strip.is_empty() {
+            raw.as_str()
+        } else if let Some(rest) = raw.strip_prefix(&strip) {
+            rest
+        } else {
+            skipped += 1;
+            continue;
+        };
+        // 拒绝绝对路径、盘符与 ..（zip slip）
+        if rel.is_empty()
+            || rel.starts_with('/')
+            || rel.starts_with('\\')
+            || rel.contains("..")
+            || rel.contains(':')
+        {
+            skipped += 1;
+            continue;
+        }
+        let rel_norm = rel.replace('\\', "/");
+        if rel_norm == "data" || rel_norm.starts_with("data/") {
+            skipped += 1;
+            continue;
+        }
+        if rel_norm.contains(".old-") || rel_norm.ends_with(".part") || rel_norm.ends_with(".new") {
+            skipped += 1;
+            continue;
+        }
+
+        let mut buf = Vec::new();
+        std::io::Read::read_to_end(&mut f, &mut buf)
+            .map_err(|e| format!("解压 {rel_norm} 失败：{e}"))?;
+
+        // 主程序：改名让位再落位（运行中的 exe 不能写，但可以改名）
+        if rel_norm.eq_ignore_ascii_case("UrbanSafe.exe") {
+            let dst = app_dir.join("UrbanSafe.exe");
+            let tmp = app_dir.join("UrbanSafe.exe.new");
+            if let Err(e) = std::fs::write(&tmp, &buf) {
+                failed.push(format!("UrbanSafe.exe：写新文件失败（{e}）"));
+                continue;
+            }
+            let old_name = format!("UrbanSafe.exe.old-{}", crate::pack::stamp());
+            let old_path = app_dir.join(&old_name);
+            let mut renamed = false;
+            if dst.exists() {
+                if let Err(e) = std::fs::rename(&dst, &old_path) {
+                    let _ = std::fs::remove_file(&tmp);
+                    failed.push(format!(
+                        "UrbanSafe.exe：旧程序让位失败（{e}），请关闭程序后手动解压替换"
+                    ));
+                    continue;
+                }
+                renamed = true;
+            }
+            if let Err(e) = std::fs::rename(&tmp, &dst) {
+                if renamed {
+                    let _ = std::fs::rename(&old_path, &dst);
+                }
+                let _ = std::fs::remove_file(&tmp);
+                failed.push(format!("UrbanSafe.exe：落位失败（{e}）"));
+                continue;
+            }
+            exe_backup = if renamed { Some(old_name) } else { None };
+            applied += 1;
+            continue;
+        }
+
+        let dst = rel_norm
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .fold(app_dir.clone(), |p, seg| p.join(seg));
+        if let Some(parent) = dst.parent() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                failed.push(format!("{rel_norm}：建目录失败（{e}）"));
+                continue;
+            }
+        }
+        let tmp = dst.with_file_name(format!(
+            "{}.part",
+            dst.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
+        ));
+        if let Err(e) = std::fs::write(&tmp, &buf) {
+            failed.push(format!("{rel_norm}：写文件失败（{e}）"));
+            continue;
+        }
+        // copy 覆盖已存在文件（rename 覆盖在 Windows 上会失败）；
+        // 被占用（例如另一个进程正读）只会失败这一项，不影响其他文件
+        let ok = std::fs::copy(&tmp, &dst).is_ok();
+        let _ = std::fs::remove_file(&tmp);
+        if ok {
+            applied += 1;
+        } else {
+            failed.push(format!("{rel_norm}：文件被占用或没有写入权限"));
+        }
+    }
+
+    Ok(serde_json::json!({
+        "applied": applied,
+        "skipped": skipped,
+        "failed": failed,
+        "exeBackup": exe_backup,
+        "appDir": shown_path(&app_dir),
+    }))
 }
 
 /// 打开导出目录（桌面端与 headless 共用）。
@@ -560,6 +771,13 @@ pub fn dispatch(ctx: &Ctx<'_>, name: &str, args: &Value) -> Result<Value, String
             let url = req_str(args, "url")?;
             let name = req_str(args, "name")?;
             update_download(db, &url, &name)
+        }
+        "update_apply" => {
+            let name = req_str(args, "name")?;
+            update_apply(db, &name)
+        }
+        "update_restart" => {
+            Err("update_restart 只在界面里用：命令行没有可重启的窗口".into())
         }
         "db_path" => Ok(Value::String(shown_path(db))),
         "db_stamp" => Ok(Value::from(db_stamp(db))),
@@ -1309,6 +1527,50 @@ mod tests {
         assert!(update_download(db, "https://github.com/a/a.zip", "x.exe").is_err());
         assert!(update_download(db, "http://example.com/a.zip", "a.zip").is_err());
         assert!(update_download(db, "https://github.com/a/a.zip", "../a.zip").is_err());
+    }
+
+    /// 覆盖更新只换程序文件：`data\` 一律不动，旧 exe 改名留档，zip 多包一层目录要剥掉
+    #[test]
+    fn update_apply_swaps_exe_but_keeps_data() {
+        use std::io::Write;
+        let app = std::env::temp_dir().join(format!("urbsafe-upd-{}", crate::pack::stamp()));
+        let data = app.join("data");
+        std::fs::create_dir_all(data.join("updates")).unwrap();
+        std::fs::write(data.join("urbsafe.db"), b"ORIGINAL").unwrap();
+        std::fs::write(app.join("UrbanSafe.exe"), b"OLDEXE").unwrap();
+
+        let zip_path = data.join("updates").join("UrbanSafe_9.9.9_portable.zip");
+        {
+            let f = std::fs::File::create(&zip_path).unwrap();
+            let mut zw = zip::ZipWriter::new(f);
+            let opt = zip::write::SimpleFileOptions::default();
+            let items: [(&str, &[u8]); 3] = [
+                ("UrbanSafe_9.9.9_portable/UrbanSafe.exe", b"NEWEXE"),
+                ("UrbanSafe_9.9.9_portable/plugins/x/main.js", b"console.log(1)"),
+                ("UrbanSafe_9.9.9_portable/data/urbsafe.db", b"HACKED"),
+            ];
+            for (name, body) in items {
+                zw.start_file(name, opt).unwrap();
+                zw.write_all(body).unwrap();
+            }
+            zw.finish().unwrap();
+        }
+
+        let db = data.join("urbsafe.db");
+        let r = update_apply(&db, "UrbanSafe_9.9.9_portable.zip").unwrap();
+        assert_eq!(r["applied"], 2, "exe + 一个插件文件");
+        assert!(r["exeBackup"].is_string(), "旧 exe 必须留一份可回滚副本");
+        assert_eq!(std::fs::read(app.join("UrbanSafe.exe")).unwrap(), b"NEWEXE");
+        assert_eq!(
+            std::fs::read(&db).unwrap(),
+            b"ORIGINAL",
+            "data 目录里的库不许被更新包覆盖"
+        );
+        assert_eq!(
+            std::fs::read(app.join("plugins").join("x").join("main.js")).unwrap(),
+            b"console.log(1)"
+        );
+        let _ = std::fs::remove_dir_all(&app);
     }
 
     #[test]

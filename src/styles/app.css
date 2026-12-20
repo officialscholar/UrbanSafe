@@ -220,6 +220,67 @@ select {
   overflow-wrap: anywhere;
 }
 
+/* 下载进度：6px 细条 + 数字，只读不交互；不确定总长时走来回扫的动画 */
+.update-prog {
+  margin-top: var(--space-3);
+}
+
+.update-prog-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fill-tertiary);
+  overflow: hidden;
+}
+
+.update-prog-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--system-blue);
+  transition: width var(--duration-fast) var(--ease-out);
+}
+
+.update-prog-bar.is-indet > span {
+  width: 35%;
+  animation: update-indet 1.2s ease-in-out infinite;
+}
+
+@keyframes update-indet {
+  from { margin-left: -35%; }
+  to { margin-left: 100%; }
+}
+
+.update-prog-num {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  color: var(--label-secondary);
+  font-size: var(--text-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-meta-inline {
+  color: var(--label-tertiary);
+}
+
+.update-fail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--system-red);
+  font-size: var(--text-footnote);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-prog-bar > span { transition: none; }
+  .update-prog-bar.is-indet > span {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
+  }
+}
+
 /* 法律告示（AGPL 第 5 条）：面板底部常驻，字号降到脚注，不抢更新信息。
    颜色用 primary 而不是 tertiary/secondary：实测 tertiary 浅色只有 1.7:1、
    secondary 只有 3.44:1，13px 下都读不清；这段是「必须可读的告示」，

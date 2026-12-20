@@ -1,6 +1,6 @@
 [package]
 name = "urbsafe-core"
-version = "0.1.2"
+version = "0.1.3"
 description = "UrbanSafe 数据底座：SQLite 连接、迁移、通用实体与仓储"
 license = "AGPL-3.0-or-later"
 edition = "2021"
@@ -12,3 +12,5 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # 检查更新 / 下载便携包：只用系统 TLS（Windows 走 SChannel），不打包根证书、不引 ring
 ureq = { version = "2", default-features = false, features = ["gzip", "native-tls"] }
+# 更新包解压：只读自家 Release 里的便携包 zip，纯 Rust（miniz_oxide），无 C 依赖
+zip = { version = "2", default-features = false, features = ["deflate"] }

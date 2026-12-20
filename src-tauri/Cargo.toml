@@ -1,6 +1,6 @@
 [package]
 name = "urbsafe"
-version = "0.1.2"
+version = "0.1.3"
 description = "UrbanSafe — 房屋市政工程安全管理工具合集"
 license = "AGPL-3.0-or-later"
 edition = "2021"

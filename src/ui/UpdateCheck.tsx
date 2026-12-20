@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, isTauri } from '@/core/api';
-import type { UpdateDownloadResult, UpdateInfo } from '@/core/types';
+import type {
+  UpdateApplyResult,
+  UpdateDownloadResult,
+  UpdateInfo,
+  UpdateProgress,
+} from '@/core/types';
 import { Button, Sheet } from './index';
 
 /* 标题栏「检查更新」
    - 外观：24×24 命中区（与主题色轮同规格，标题栏只有 38px 高，装不下 44 的方块）
    - 启动 3 秒后静默查一次，**只点亮红点不弹窗**：天天开软件的人不该每次被弹一次
-   - 点按钮才开面板；有新版给「下载更新包」，落在 data\updates\，替换交给关机后解压
-     （便携版的 data\ 里是用户的库和照片，热替换一定会冲数据，这里不碰） */
+   - 点按钮才开面板；有新版给「下载更新包」，Rust 侧边下边发进度事件，这里画进度条
+   - 下载完自动弹出结果，给「立即更新并重启」：解压覆盖程序目录（data\ 不动），
+     旧 exe 改名留档，替换完自动重启进新版本 */
 
 const REPO_URL = 'https://github.com/officialscholar/UrbanSafe/releases';
 const SOURCE_URL = 'https://github.com/officialscholar/UrbanSafe';
@@ -53,6 +59,11 @@ export function UpdateCheck() {
   const [dl, setDl] = useState<DL>('idle');
   const [saved, setSaved] = useState<UpdateDownloadResult | null>(null);
   const [dlError, setDlError] = useState('');
+  const [progress, setProgress] = useState<UpdateProgress | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [applied, setApplied] = useState<UpdateApplyResult | null>(null);
+  const [applyError, setApplyError] = useState('');
+  const [restarting, setRestarting] = useState(false);
   const silent = useRef(false);
 
   const run = useCallback(async (showSheet: boolean) => {
@@ -61,6 +72,10 @@ export function UpdateCheck() {
     setDl('idle');
     setSaved(null);
     setDlError('');
+    setProgress(null);
+    setApplied(null);
+    setApplyError('');
+    setRestarting(false);
     if (showSheet) setOpen(true);
     try {
       const r = await api.updateCheck();
@@ -80,23 +95,73 @@ export function UpdateCheck() {
     return () => window.clearTimeout(t);
   }, [run]);
 
+  // 下载期间监听 Rust 侧进度事件（非 Tauri 环境没有这个模块，动态引入免报错）
+  useEffect(() => {
+    if (!isTauri() || dl !== 'busy') return;
+    let off: (() => void) | undefined;
+    let dead = false;
+    void import('@tauri-apps/api/event').then(async ({ listen }) => {
+      const un = await listen<UpdateProgress>('update-progress', (e) => setProgress(e.payload));
+      if (dead) un();
+      else off = un;
+    });
+    return () => {
+      dead = true;
+      off?.();
+    };
+  }, [dl]);
+
   const download = async () => {
     if (!info?.asset_url || !info.asset_name) return;
     setDl('busy');
     setDlError('');
+    setProgress(null);
+    setApplied(null);
+    setApplyError('');
+    setOpen(true);
     try {
       const r = await api.updateDownload(info.asset_url, info.asset_name);
       setSaved(r);
       setDl('done');
+      // 下完自动把面板拉到最前：用户可能已经切到别的工具去了
+      setOpen(true);
     } catch (e) {
       setDlError(e instanceof Error ? e.message : String(e));
       setDl('error');
     }
   };
 
+  const applyUpdate = async () => {
+    const name = saved?.name || info?.asset_name;
+    if (!name) return;
+    setApplying(true);
+    setApplyError('');
+    try {
+      const r = await api.updateApply(name);
+      setApplied(r);
+      const exeFailed = r.failed.some((f) => f.startsWith('UrbanSafe.exe'));
+      if (exeFailed) {
+        setApplyError('主程序没能替换，请看下面的失败清单');
+        setApplying(false);
+        return;
+      }
+      // exe 已经换成新文件，重启即进新版本；留 900ms 让「正在重启」先画出来
+      setRestarting(true);
+      window.setTimeout(() => void api.updateRestart(), 900);
+    } catch (e) {
+      setApplyError(e instanceof Error ? e.message : String(e));
+      setApplying(false);
+    }
+  };
+
+  const pct =
+    progress && progress.total > 0
+      ? Math.min(100, Math.round((progress.done / progress.total) * 100))
+      : null;
   const fresh = info?.has_update === true;
   const busy = phase === 'checking';
   const label = fresh ? `有新版本 ${info?.latest}（当前 ${info?.current}）` : '检查更新';
+  const installing = applying || restarting;
 
   const foot = () => {
     if (phase === 'error') {
@@ -123,6 +188,25 @@ export function UpdateCheck() {
         </>
       );
     }
+    if (installing) {
+      return (
+        <Button variant="primary" disabled>
+          {restarting ? '正在重启…' : '正在替换程序文件…'}
+        </Button>
+      );
+    }
+    if (dl === 'done') {
+      return (
+        <>
+          <Button variant="quiet" onClick={() => setOpen(false)}>
+            稍后
+          </Button>
+          <Button variant="primary" onClick={() => void applyUpdate()}>
+            立即更新并重启
+          </Button>
+        </>
+      );
+    }
     return (
       <>
         <Button variant="secondary" onClick={() => void api.openUrl(info?.page_url || REPO_URL)}>
@@ -133,14 +217,12 @@ export function UpdateCheck() {
         </Button>
         <Button
           variant="primary"
-          disabled={dl === 'busy' || dl === 'done' || !info?.asset_url}
+          disabled={dl === 'busy' || !info?.asset_url}
           onClick={() => void download()}
         >
           {dl === 'busy'
-            ? '下载中…'
-            : dl === 'done'
-              ? '已下载'
-              : `下载更新包${fmtSize(info?.asset_size) ? `（${fmtSize(info?.asset_size)}）` : ''}`}
+            ? `下载中${pct != null ? ` ${pct}%` : '…'}`
+            : `下载更新包${fmtSize(info?.asset_size) ? `（${fmtSize(info?.asset_size)}）` : ''}`}
         </Button>
       </>
     );
@@ -174,7 +256,7 @@ export function UpdateCheck() {
       </button>
 
       {open ? (
-        <Sheet title="软件更新" onClose={() => setOpen(false)} footer={foot()}>
+        <Sheet title="软件更新" onClose={() => (installing ? undefined : setOpen(false))} footer={foot()}>
           {busy ? (
             <div className="update-row">
               <span className="update-spin" aria-hidden="true" />
@@ -202,18 +284,91 @@ export function UpdateCheck() {
               {fresh ? (
                 <>
                   {info.notes ? <div className="update-notes">{plainNotes(info.notes)}</div> : null}
-                  {dl === 'done' && saved ? (
-                    <div className="update-done">
-                      <div className="update-done-head">更新包已下载</div>
-                      <div className="update-path">{saved.path}</div>
-                      <div className="update-meta">
-                        关闭本程序后解压，把里面的文件覆盖到程序目录即可；data 数据目录不会被动到。
+
+                  {dl === 'busy' || (dl === 'done' && progress) ? (
+                    <div className="update-prog">
+                      <div
+                        className={`update-prog-bar${pct == null ? ' is-indet' : ''}`}
+                        role="progressbar"
+                        aria-label="更新包下载进度"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={pct ?? undefined}
+                      >
+                        <span style={pct == null ? undefined : { width: `${pct}%` }} />
                       </div>
-                      <Button size="sm" variant="secondary" onClick={() => void api.revealFile(saved.path)}>
+                      <div className="update-prog-num">
+                        {pct != null ? `${pct}%` : '下载中…'}
+                        {progress && progress.done > 0 ? (
+                          <span className="update-meta-inline">
+                            {fmtSize(progress.done)}
+                            {progress.total > 0 ? ` / ${fmtSize(progress.total)}` : ''}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {restarting ? (
+                    <div className="update-row">
+                      <span className="update-spin" aria-hidden="true" />
+                      <span>程序文件已替换，正在重启…</span>
+                    </div>
+                  ) : null}
+
+                  {applying ? (
+                    <div className="update-row">
+                      <span className="update-spin" aria-hidden="true" />
+                      <span>正在解压并覆盖程序文件（data 数据目录不会动）…</span>
+                    </div>
+                  ) : null}
+
+                  {applied && !restarting ? (
+                    <div className="update-done">
+                      <div className="update-done-head">
+                        已更新 {applied.applied} 个文件
+                        {applied.exeBackup ? '，旧程序已留档' : ''}
+                      </div>
+                      {applied.failed.length ? (
+                        <div className="update-fail">
+                          <div>以下文件没换成功（多半是被占用，不影响主程序）：</div>
+                          {applied.failed.map((f) => (
+                            <div key={f} className="update-path">
+                              · {f}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      {applied.exeBackup ? (
+                        <div className="update-meta">
+                          旧程序：{applied.exeBackup}（想退回旧版就把它改回 UrbanSafe.exe）
+                        </div>
+                      ) : null}
+                      <div className="update-meta">关闭程序后重新打开即为新版本。</div>
+                    </div>
+                  ) : null}
+
+                  {dl === 'done' && !applied && !applying ? (
+                    <div className="update-done">
+                      <div className="update-done-head">更新包已下载，可以一键更新</div>
+                      <div className="update-path">{saved?.path}</div>
+                      <div className="update-meta">
+                        点「立即更新并重启」：先替换程序文件，再自动重启进入新版本；data
+                        数据目录（库、照片、导出）不会被覆盖。替换前会留一份旧程序副本，可随时回滚。
+                      </div>
+                      <Button size="sm" variant="secondary" onClick={() => void api.revealFile(saved?.path ?? '')}>
                         打开所在文件夹
                       </Button>
                     </div>
                   ) : null}
+
+                  {applyError ? (
+                    <div className="update-row is-error">
+                      <span aria-hidden="true">⚠️</span>
+                      <span>{applyError}</span>
+                    </div>
+                  ) : null}
+
                   {dl === 'error' ? (
                     <div className="update-row is-error">
                       <span aria-hidden="true">⚠️</span>

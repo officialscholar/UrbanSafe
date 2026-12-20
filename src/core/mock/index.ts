@@ -56,6 +56,7 @@ import type {
   HazardVerdict,
   HazardImportReport,
   UpdateInfo,
+  UpdateApplyResult,
   UpdateDownloadResult,
 } from '../types';
 import { judgeStd } from '../hazard';
@@ -1608,6 +1609,9 @@ const mockApi = {
   }),
   updateDownload: async (): Promise<UpdateDownloadResult> => {
     throw new Error('浏览器预览不支持下载更新包，请在桌面端操作');
+  },
+  updateApply: async (): Promise<UpdateApplyResult> => {
+    throw new Error('浏览器预览不支持覆盖更新，请在桌面端操作');
   },
 };
 
