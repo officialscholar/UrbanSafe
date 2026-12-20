@@ -15,13 +15,18 @@
  *   3. 《四川省有限空间作业安全管理规定》（四川省人民政府令第366号，2025-03-01 施行）第三条
  *      → 同样三分法，四川境内本项目直接适用。
  *
- * 插件不建表、不碰业务表，数据只存 plugin_kv 的 items 一个键（两张台账 + 列设置都在这一个键里）。
+ * 插件不建表、不碰业务表，数据只存 plugin_kv 两个键：
+ *   items  —— 两张台账的行（可能很大）
+ *   config —— 表格设置（列显隐/列名/列宽/列序/排序/筛选，只有几 KB）
+ * 拆开的原因：plugin_kv 单值上限 256 KB。设置跟着行走，一旦行多了，
+ * 连"隐藏一列"这种小事都会触发超限保存失败；分开后设置永远写得进去。
  */
 (function () {
   'use strict';
 
   var PLUGIN_ID = 'limited-space';
   var KEY = 'items';
+  var CFG = 'config';
   var OUT_CATEGORY = '有限空间';
 
   /* ---------------- 类型清单 ---------------- */
@@ -851,7 +856,7 @@
             k: c.k,
             label: c.label,
             w: c.w,
-            /* pw = 列宽相对值，用户在「列设置」里按百分比调的就是它 */
+            /* pw = 列宽相对值，用户在「表格设置」里按百分比调的就是它 */
             pw: Math.max(5, Math.round((c.w || 1200) / 100)),
             kind: c.kind || 'text',
             align: c.align || 'left',
@@ -883,7 +888,7 @@
         '    <span class="ls-saved" data-saved aria-live="polite"></span>' +
         '    <span class="ls-acts">' +
         '      <button type="button" class="ls-btn" data-act="add">＋ 新增</button>' +
-        '      <button type="button" class="ls-btn" data-act="cols" aria-expanded="false">列设置</button>' +
+        '      <button type="button" class="ls-btn" data-act="cols" aria-expanded="false">表格设置</button>' +
         '      <span class="ls-menu-wrap">' +
         '        <button type="button" class="ls-btn is-primary" data-act="menu" aria-expanded="false">导出' +
         ICON_CHEV +
@@ -911,12 +916,13 @@
         '  <div class="ls-modal" data-dlg hidden>' +
         '    <div class="ls-dlg" role="dialog" aria-modal="true" aria-labelledby="ls-dlg-t">' +
         '      <div class="ls-dlg-hd">' +
-        '        <h2 id="ls-dlg-t">列设置</h2>' +
+        '        <h2 id="ls-dlg-t">表格设置</h2>' +
         '        <span data-dlg-tab></span>' +
         '        <button type="button" class="ls-dlg-x" data-dlg-act="close" aria-label="关闭">×</button>' +
         '      </div>' +
         '      <div class="ls-dlg-bd" data-dlg-bd></div>' +
         '      <div class="ls-dlg-ft">' +
+        '        <span class="ls-dlg-hint">表格设置会自动保存，下次打开保持不变</span>' +
         '        <button type="button" class="ls-dlg-btn" data-dlg-act="cancel">取消</button>' +
         '        <button type="button" class="ls-dlg-btn is-primary" data-dlg-act="ok">应用</button>' +
         '      </div>' +
@@ -975,16 +981,19 @@
         }
       }
 
-      /* 保存状态：写库成功后给个确凿的「已保存 时:分:秒」，别让人猜有没有存上。
+      /* 保存状态：写库成功后给个确凿的「已自动保存 时:分:秒」，别让人猜有没有存上。
          写库失败继续走 say() 弹错误条，两种状态不会同时出现。 */
       var savedEl = $('[data-saved]');
-      function markSaved() {
-        if (!savedEl) return;
+      function clock() {
         var d = new Date();
         var p = function (n) {
           return (n < 10 ? '0' : '') + n;
         };
-        savedEl.textContent = '已保存 ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+        return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+      }
+      function markSaved() {
+        if (!savedEl) return;
+        savedEl.textContent = '已自动保存 ' + clock();
         savedEl.className = 'ls-saved';
       }
       function markDirty() {
@@ -993,11 +1002,20 @@
         savedEl.className = 'ls-saved is-dirty';
       }
 
+      /* 表格设置改过就置 true，下次落盘顺带把 config 写一次；
+         纯编辑行不重复写设置（设置和行分两个键，理由见文件头） */
+      var dirtyCfg = false;
+
       function writeNow() {
         saveTimer = 0;
         markDirty();
-        ctx.data.set(KEY, dump())
-          .then(markSaved)
+        var jobs = [ctx.data.set(KEY, dumpItems())];
+        if (dirtyCfg) jobs.push(ctx.data.set(CFG, dumpCfg()));
+        Promise.all(jobs)
+          .then(function () {
+            dirtyCfg = false;
+            markSaved();
+          })
           .catch(function (e) {
             if (savedEl) {
               savedEl.textContent = '未保存';
@@ -1024,12 +1042,20 @@
         if (document.hidden) flush();
       });
 
-      /** 两张台账的行、列设置、排序与筛选都存进 items 一个键：{ v:3, L:{ident:{items,cols,sort,filter}, supply:{…}} } */
-      function dump() {
-        var o = { v: 3, L: {} };
+      /** 行数据：{ v:4, I:{ident:[…], supply:[…]} } */
+      function dumpItems() {
+        var o = { v: 4, I: {} };
+        LEDGERS.forEach(function (l) {
+          o.I[l.key] = state[l.key].items;
+        });
+        return JSON.stringify(o);
+      }
+
+      /** 表格设置：{ v:1, L:{ident:{cols,sort,filter}, supply:{…}} } —— 列序、列宽、显隐都在这 */
+      function dumpCfg() {
+        var o = { v: 1, L: {} };
         LEDGERS.forEach(function (l) {
           o.L[l.key] = {
-            items: state[l.key].items,
             cols: state[l.key].cols.map(function (c) {
               return { k: c.k, label: c.label, w: c.w, pw: c.pw, vis: c.vis };
             }),
@@ -1070,35 +1096,72 @@
         return out;
       }
 
-      function applySaved(raw) {
-        if (!raw) return;
+      /** 读行数据。老版本把设置也塞在这一个键里，顺手把那段挑出来交给迁移用 */
+      function applySavedItems(raw) {
+        if (!raw) return null;
         var o = null;
         try {
           o = JSON.parse(raw);
         } catch (e) {
           console.warn('有限空间：台账数据解析失败，按空台账处理', e);
-          return;
+          return null;
         }
-        /* 老版本只存了一个数组（识别台账），迁到 v2 */
+        /* 最早的版本只存了一个数组（识别台账） */
         if (Array.isArray(o)) {
           state.ident.items = o.filter(function (x) {
             return x && typeof x === 'object';
           });
-          return;
+          return null;
         }
-        if (!o || !o.L) return;
+        if (!o || !o.I) {
+          /* v3 及更早：{ v:3, L:{ident:{items,cols,sort,filter}} } */
+          if (o && o.L) {
+            LEDGERS.forEach(function (l) {
+              var s = o.L[l.key];
+              if (s && Array.isArray(s.items)) {
+                state[l.key].items = s.items.filter(function (x) {
+                  return x && typeof x === 'object';
+                });
+              }
+            });
+            return { L: o.L, v: Number(o.v || 2) };
+          }
+          return null;
+        }
         LEDGERS.forEach(function (l) {
-          var s = o.L[l.key];
-          if (!s) return;
-          if (Array.isArray(s.items)) {
-            state[l.key].items = s.items.filter(function (x) {
+          var arr = o.I[l.key];
+          if (Array.isArray(arr)) {
+            state[l.key].items = arr.filter(function (x) {
               return x && typeof x === 'object';
             });
           }
+        });
+        return null;
+      }
+
+      /** 读表格设置。返回 false 表示这个键还不存在（需要从老数据迁移） */
+      function applySavedCfg(raw) {
+        if (!raw) return false;
+        var o = null;
+        try {
+          o = JSON.parse(raw);
+        } catch (e) {
+          console.warn('有限空间：表格设置解析失败，先按默认设置显示', e);
+          return false;
+        }
+        return applyCfgObject(o && o.L, 3);
+      }
+
+      /** L:{ident:{cols,sort,filter}}；v<3 是老的列宽默认值，顺手换成新的 */
+      function applyCfgObject(L, v) {
+        if (!L) return false;
+        LEDGERS.forEach(function (l) {
+          var s = L[l.key];
+          if (!s) return;
           if (Array.isArray(s.cols) && s.cols.length) {
             state[l.key].cols = mergeCols(defaultCols(l), s.cols);
             /* v2 → v3：备注列加宽、位置列收窄。只替换「还停在旧默认值」的列，用户手调过的不动 */
-            if (Number(o.v || 2) < 3) {
+            if (v < 3) {
               var oldPw = OLD_PW[l.key] || {};
               var def = defaultCols(l);
               state[l.key].cols.forEach(function (c) {
@@ -1117,6 +1180,7 @@
           state[l.key].sort = normSort(s.sort);
           state[l.key].filter = normFilter(s.filter);
         });
+        return true;
       }
 
       function normSort(v) {
@@ -1576,7 +1640,7 @@
           });
       }
 
-      /* --- 列设置弹窗：列显隐、列名、列宽、列顺序、排序、筛选 --- */
+      /* --- 表格设置弹窗：列显隐、列名、列宽、列顺序、排序、筛选 --- */
 
       var dlgDraft = null;
 
@@ -1765,6 +1829,7 @@
         });
         closeCfg();
         paint();
+        dirtyCfg = true;
         save();
       }
 
@@ -1884,13 +1949,21 @@
         ctx.data
           .get(KEY)
           .then(function (raw) {
-            applySaved(raw);
-            paint();
-            /* v2 → v3 改过列宽就落库一次，别每次启动重算 */
-            if (state.__migratedPw) {
-              state.__migratedPw = false;
-              save();
-            }
+            var legacy = applySavedItems(raw);
+            return ctx.data.get(CFG).then(function (craw) {
+              var hasCfg = applySavedCfg(craw);
+              if (!hasCfg && legacy) {
+                /* v3 及更早把表格设置跟行存在一个键里：第一次读到就搬进 config 键 */
+                applyCfgObject(legacy.L, legacy.v);
+                dirtyCfg = true;
+              }
+              paint();
+              /* 迁移过（列宽或键拆分）就立刻落库一次，别每次启动重算 */
+              if (state.__migratedPw || dirtyCfg) {
+                state.__migratedPw = false;
+                save();
+              }
+            });
           })
           .catch(function (e) {
             bodyEl.innerHTML = '';

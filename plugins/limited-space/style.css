@@ -730,8 +730,16 @@
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+  align-items: center;
   padding: 12px 20px 16px;
   border-top: 1px solid var(--separator);
+}
+
+/* 设置自动保存的常驻说明：靠左，别跟按钮抢焦点 */
+.ls-dlg-hint {
+  margin-right: auto;
+  font-size: var(--text-footnote, 12px);
+  color: var(--label-secondary);
 }
 
 .ls-dlg-btn {
