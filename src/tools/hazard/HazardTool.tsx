@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, isTauri } from '@/core/api';
+import { AUTOSAVE_DELAY, useFlushOnLeave } from '@/core/useFlushOnLeave';
 import type { HazardLedgerRow, HazardStatus } from '@/core/types';
 import { Badge, Button, Empty, ExportsButton, MenuSelect } from '@/ui';
 import { buildLedgerCsv, isOverdue, stampName, statusOf } from '@/tools/hazard/ledgerCsv';
@@ -41,6 +42,110 @@ type FillMenu = {
   kind: 'date' | 'note';
   index: number;
 };
+
+/** 复核列的输入格：本地草稿 + 停手 600ms 落库。
+ *
+ *  为什么不直接把 onChange 接到写库上（2026-12-21 用户报的两个毛病都出在这）：
+ *  1) 写库是异步的，await 期间受控值还是旧的，React 回写 value 会把输入法正在拼的
+ *     拼音串打断，于是「打一个汉字冒出好几个拼音」；
+ *  2) `type=date` 在 WebView2 里是分段录入（年 / 月 / 日），中途会吐出半截值，
+ *     每吐一次就被外部回写顶掉，最后根本敲不进去。
+ *  所以这里：自己存 draft 当受控值，拼音合成期间不提交，失焦 / 停手 / 离开页面时才落库。 */
+function ReviewCell({
+  row,
+  kind,
+  onCommit,
+  onOpenFill,
+}: {
+  row: HazardLedgerRow;
+  kind: 'date' | 'note';
+  onCommit: (value: string) => void;
+  onOpenFill: (e: React.MouseEvent<HTMLInputElement>) => void;
+}) {
+  const value = kind === 'date' ? row.reviewDate : row.reviewNote;
+  const [draft, setDraft] = useState(value);
+  const [focused, setFocused] = useState(false);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const savedRef = useRef(value);
+  savedRef.current = value;
+  /** 已经交给写库、还没等到库返回的那个值；等它出现时再和 value 对齐 */
+  const pendingRef = useRef<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const composingRef = useRef(false);
+
+  // 不聚焦时跟随外部值（下拉填充、切筛选、保存回写）
+  useEffect(() => {
+    if (pendingRef.current !== null) {
+      if (value === pendingRef.current) pendingRef.current = null;
+      else return; // 库还没回来，别把用户刚打的字顶掉
+    }
+    if (!focused) setDraft(value);
+  }, [value, focused]);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const flush = () => {
+    clearTimer();
+    const v = draftRef.current;
+    if (v === savedRef.current) return;
+    pendingRef.current = v;
+    onCommit(v);
+  };
+
+  const schedule = () => {
+    clearTimer();
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      const v = draftRef.current;
+      if (v === savedRef.current) return;
+      pendingRef.current = v;
+      onCommit(v);
+    }, AUTOSAVE_DELAY);
+  };
+
+  useFlushOnLeave(flush);
+  useEffect(() => clearTimer, []);
+
+  return (
+    <input
+      className="input"
+      type={kind === 'date' ? 'date' : 'text'}
+      value={draft}
+      placeholder={kind === 'note' && statusOf(row) === '已复核' ? '复查情况' : ''}
+      aria-label={kind === 'date' ? '复核日期' : '复核说明'}
+      title={
+        kind === 'date'
+          ? '填了日期会自动记为「已复核」；右键可向下批量填充'
+          : '右键可向下批量填充'
+      }
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        flush();
+      }}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        // 拼音还在拼（composing）时先不排期，等合上再落库
+        if (kind === 'note' && composingRef.current) return;
+        schedule();
+      }}
+      onCompositionStart={() => {
+        composingRef.current = true;
+      }}
+      onCompositionEnd={() => {
+        composingRef.current = false;
+        if (kind === 'note') schedule();
+      }}
+      onContextMenu={onOpenFill}
+    />
+  );
+}
 
 export default function HazardTool({
   projectId,
@@ -133,7 +238,7 @@ export default function HazardTool({
   }, [fill]);
 
   /** 从本行往下填：日期按天递增（或都用同一天），说明复制本行文字。
-   *  只填「已复核」的行——状态没到已复核时复核日期是灰的，填了也改不动。 */
+   *  填日期 = 这条已复核（与手动填日期同一口径），所以目标行的状态会一并升到「已复核」。 */
   const doFill = async (menu: FillMenu, mode: 'seq' | 'same') => {
     setFill(null);
     const baseRow = shown[menu.index];
@@ -163,31 +268,26 @@ export default function HazardTool({
     const start = baseRow.reviewDate || todayIso();
     let n = 0;
     let filled = 0;
-    let skipped = 0;
     for (const r of targets) {
-      if (statusOf(r) !== '已复核') {
-        skipped += 1;
-        continue;
-      }
       n += 1;
       const next = mode === 'seq' ? addDays(start, n) : start;
-      if (r.reviewDate === next) continue;
-      await patch(r, { reviewDate: next });
+      if (r.reviewDate === next && statusOf(r) === '已复核') continue;
+      await patch(r, { reviewDate: next, status: '已复核' });
       filled += 1;
     }
-    if (!filled) {
-      setNote(
-        skipped
-          ? '下面的行状态还不是「已复核」，先把状态改过来再填日期'
-          : '下面的复核日期已经是这个值',
-      );
+    setNote(filled ? `已向下填充复核日期 ${filled} 条（一并记为已复核）` : '下面的复核日期已经是这个值');
+  };
+
+  /** 直接改复核列：填了日期就认为这条复核完了，状态一并升到「已复核」；
+   *  清空日期不降级（免得手滑把闭环状态冲掉），要退回请在状态下拉里改。 */
+  const commitReview = (row: HazardLedgerRow, kind: 'date' | 'note', v: string) => {
+    if (kind === 'note') {
+      void patch(row, { reviewNote: v });
       return;
     }
-    setNote(
-      skipped
-        ? `已向下填充复核日期 ${filled} 条（跳过 ${skipped} 条未到「已复核」的行）`
-        : `已向下填充复核日期 ${filled} 条`,
-    );
+    const next: Partial<HazardLedgerRow> = { reviewDate: v };
+    if (v && statusOf(row) !== '已复核') next.status = '已复核';
+    void patch(row, next);
   };
 
   const exportCsv = async () => {
@@ -403,33 +503,22 @@ export default function HazardTool({
                         </select>
                       </td>
                       <td>
-                        <input
-                          className="input"
-                          type="date"
-                          value={r.reviewDate}
-                          disabled={st !== '已复核'}
-                          aria-label="复核日期"
-                          title="右键可向下批量填充"
-                          onChange={(e) => void patch(r, { reviewDate: e.target.value })}
-                          onContextMenu={(e) => {
+                        <ReviewCell
+                          row={r}
+                          kind="date"
+                          onCommit={(v) => commitReview(r, 'date', v)}
+                          onOpenFill={(e) => {
                             e.preventDefault();
-                            if (st !== '已复核') {
-                              setNote('先把这一行的状态改成「已复核」，复核日期才能填');
-                              return;
-                            }
                             setFill({ x: e.clientX, y: e.clientY, kind: 'date', index: i });
                           }}
                         />
                       </td>
                       <td>
-                        <input
-                          className="input"
-                          value={r.reviewNote}
-                          placeholder={st === '已复核' ? '复查情况' : ''}
-                          aria-label="复核说明"
-                          title="右键可向下批量填充"
-                          onChange={(e) => void patch(r, { reviewNote: e.target.value })}
-                          onContextMenu={(e) => {
+                        <ReviewCell
+                          row={r}
+                          kind="note"
+                          onCommit={(v) => commitReview(r, 'note', v)}
+                          onOpenFill={(e) => {
                             e.preventDefault();
                             setFill({ x: e.clientX, y: e.clientY, kind: 'note', index: i });
                           }}
