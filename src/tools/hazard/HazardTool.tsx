@@ -282,6 +282,13 @@ export default function HazardTool({
   /** 右键填充菜单：位置 + 哪一列 + 从第几行起往下填 */
   const [fill, setFill] = useState<FillMenu | null>(null);
 
+  /** 最新一份行数据。patch / commitReview 一律以它为准，不用渲染闭包里的 row——
+   *  闭包里的 row 可能是几十秒前的快照，把状态或复核日期「写回旧值」。
+   *  2026-12-21 实测：清空某格说明，结果整行状态被还原成几分钟前的一版。 */
+  const rowsRef = useRef<HazardLedgerRow[]>([]);
+  rowsRef.current = rows;
+  const latest = (row: HazardLedgerRow) => rowsRef.current.find((r) => r.id === row.id) ?? row;
+
   const refresh = useCallback(async () => {
     try {
       setRows(await api.hazardLedger());
@@ -319,7 +326,7 @@ export default function HazardTool({
 
   /** 改状态：已复核没填复核日期就补今天；退回未整改时把复核日期清掉 */
   const patch = async (row: HazardLedgerRow, next: Partial<HazardLedgerRow>) => {
-    const merged = { ...row, ...next };
+    const merged = { ...latest(row), ...next };
     try {
       const saved = await api.hazardReview({
         id: row.id,
@@ -401,7 +408,7 @@ export default function HazardTool({
       return;
     }
     const next: Partial<HazardLedgerRow> = { reviewDate: v };
-    if (v && statusOf(row) !== '已复核') next.status = '已复核';
+    if (v && statusOf(latest(row)) !== '已复核') next.status = '已复核';
     void patch(row, next);
   };
 
