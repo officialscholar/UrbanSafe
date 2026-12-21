@@ -887,6 +887,40 @@ select {
   color: var(--label-secondary);
 }
 
+/* 卡片头折叠按钮：32px 方形，平时透明、悬停淡底，箭头朝下展开、朝右收起 */
+.card-head:has(.card-fold) { align-items: center; }
+
+.card-fold {
+  flex: none;
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--label-secondary);
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.card-fold:hover { background: var(--fill-quaternary); color: var(--label-primary); }
+
+.card-fold:active { transform: scale(0.98); }
+
+.card-fold:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--system-blue) 35%, transparent);
+}
+
+.card-fold svg { transition: transform var(--duration-normal) var(--ease-out); }
+
+.card-fold[aria-expanded='false'] svg { transform: rotate(-90deg); }
+
 /* ===== 统计 ===== */
 .stat-grid {
   display: grid;
@@ -2679,28 +2713,6 @@ table.data td.cell-wrap {
   border-radius: var(--radius-full);
   padding: 2px var(--space-2);
 }
-
-.preset-box summary {
-  font-size: var(--text-footnote);
-  color: var(--label-secondary);
-  cursor: pointer;
-  list-style: none;
-}
-
-.preset-box summary::-webkit-details-marker { display: none; }
-
-.preset-box summary::before {
-  content: '▸';
-  display: inline-block;
-  width: 12px;
-  margin-right: var(--space-1);
-  color: var(--label-tertiary);
-  transition: transform var(--duration-fast) var(--ease-out);
-}
-
-.preset-box[open] summary::before { content: '▾'; }
-
-.preset-box summary:hover { color: var(--label-primary); }
 
 /* 处理意见预设：竖排三条，全文可见，点一下填进下面的框 */
 .opinion-presets {

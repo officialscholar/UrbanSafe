@@ -11,6 +11,7 @@ import type {
 import { Button, ComboCell, Empty, ExportsButton, Field, MenuSelect, PhotoBox, Sheet, SigToggle } from '@/ui';
 import { sigOn, toggleSigOff } from '@/core/signature';
 import { AUTOSAVE_DELAY, useFlushOnLeave } from '@/core/useFlushOnLeave';
+import { syncHazardText } from './recordText';
 
 /* 检查记录：一次检查录一遍，出三张表
    - 检查记录表 / 整改通知书 / 整改回复都按上传的原件模板回填，版式由后端保证
@@ -50,20 +51,6 @@ const OPINION_PRESETS = [
   '立即整改，逾期未整改按公司安全奖惩规定处理。',
 ];
 
-/** 常用隐患写法：点一下作为新的一条带入 */
-const HAZARD_PRESETS = [
-  '临边、洞口防护缺失未恢复',
-  '高处作业人员未系安全带',
-  '脚手架连墙件缺失、未经验收即使用',
-  '临时用电私拉乱接，未做到一机一闸一漏一箱',
-  '配电箱未上锁、缺少漏电保护',
-  '起重吊装作业无人指挥、未设警戒区',
-  '动火作业未办理动火证、无监护人',
-  '现场材料堆放混乱，堵塞消防通道',
-  '作业人员未正确佩戴安全帽',
-  '特种作业人员无证上岗',
-];
-
 /** 部位候选来自基础数据的部位树（bootstrap.locations）；这里只留浏览器预览时的兜底 */
 const FALLBACK_LOCATIONS = ['塔吊', '施工电梯', '脚手架', '临边洞口', '基坑'];
 
@@ -79,39 +66,6 @@ function plusDays(iso: string, days: number): string {
 function autoRectify(iso: string): string {
   const md = plusDays(iso, 2);
   return md ? `已于${md}整改完成，经复查合格` : '';
-}
-
-/** 隐患情况汇总成「检查记录」正文里的那几行（按表格顺序，空行不占位） */
-const hazardLines = (hazards: { detail: string }[]): string =>
-  hazards
-    .map((h) => h.detail.trim())
-    .filter(Boolean)
-    .join('\n');
-
-/**
- * 把隐患表的增删改变成「检查记录」正文的变化：
- * 只替换上次自动写入的那一段，用户自己在后面补的内容（整改要求、复查情况）原样保留。
- */
-function syncRecordText(text: string, prev: string, next: string): string {
-  if (prev === next) return text;
-  if (!prev.trim()) {
-    if (!next) return text;
-    const rest = text.replace(/^\n+/, '');
-    return rest ? `${next}\n${rest}` : next;
-  }
-  if (text.startsWith(prev)) {
-    const rest = text.slice(prev.length).replace(/^\n+/, '');
-    if (!next) return rest;
-    return rest ? `${next}\n${rest}` : next;
-  }
-  const at = text.indexOf(prev);
-  if (at >= 0) {
-    return `${text.slice(0, at)}${next}${text.slice(at + prev.length)}`;
-  }
-  // 用户把自动写入的那几行改过了：不动他写的内容，只把新的补在最前面
-  if (!next) return text;
-  const rest = text.replace(/^\n+/, '');
-  return rest ? `${next}\n${rest}` : next;
 }
 
 /** 图片统一压成 data URL（照片走 JPEG） */
@@ -408,6 +362,8 @@ export default function InspectTool({ projectId }: { projectId: string }) {
   /** 检查过程照片有两个槽位，记住当前选中的是哪一个（粘贴/上传落到它上面） */
   const [photoSlot, setPhotoSlot] = useState(0);
   const [opinionOpen, setOpinionOpen] = useState(false);
+  // 右栏「文书要素」可以收起，腾出地方看「已录检查」；默认展开
+  const [essOpen, setEssOpen] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState<Inspection | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   /** 上一次自动填的整改情况，用来判断用户有没有自己改过 */
@@ -586,27 +542,23 @@ export default function InspectTool({ projectId }: { projectId: string }) {
       const hazards = d.hazards.slice();
       hazards[index] = { ...hazards[index], ...patchValue };
       const next = { ...d, hazards };
-      // 隐患情况改了就把「检查记录」里对应的那几行一起换掉
-      if (patchValue.detail !== undefined) {
-        next.recordText = syncRecordText(
-          d.recordText,
-          hazardLines(d.hazards),
-          hazardLines(hazards),
-        );
+      // 部位或隐患情况改了，就把「检查记录」里对应的那几行一起换掉
+      if (patchValue.detail !== undefined || patchValue.location !== undefined) {
+        next.recordText = syncHazardText(d.recordText, d.hazards, hazards);
       }
       return next;
     });
     setDirty(true);
   };
 
-  const addHazard = (detail = '') => {
+  const addHazard = () => {
     setDraft((d) => {
       const hazards = d.hazards.slice();
-      hazards.push({ ...emptyHazard(), detail });
+      hazards.push(emptyHazard());
       return {
         ...d,
         hazards,
-        recordText: syncRecordText(d.recordText, hazardLines(d.hazards), hazardLines(hazards)),
+        recordText: syncHazardText(d.recordText, d.hazards, hazards),
       };
     });
     setDirty(true);
@@ -619,7 +571,7 @@ export default function InspectTool({ projectId }: { projectId: string }) {
       return {
         ...d,
         hazards: next,
-        recordText: syncRecordText(d.recordText, hazardLines(d.hazards), hazardLines(next)),
+        recordText: syncHazardText(d.recordText, d.hazards, next),
       };
     });
     setDirty(true);
@@ -1274,22 +1226,6 @@ export default function InspectTool({ projectId }: { projectId: string }) {
                   </span>
                 ) : null}
               </div>
-
-              <details className="preset-box">
-                <summary>常用隐患写法</summary>
-                <div className="chip-row" style={{ marginTop: 'var(--space-2)' }}>
-                  {HAZARD_PRESETS.map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      className="preset-chip"
-                      onClick={() => addHazard(h)}
-                    >
-                      {h}
-                    </button>
-                  ))}
-                </div>
-              </details>
             </div>
           </div>
         </div>
@@ -1299,7 +1235,29 @@ export default function InspectTool({ projectId }: { projectId: string }) {
           <div className="card">
             <div className="card-head">
               <span className="card-title">文书要素</span>
+              {essOpen ? null : <span className="card-hint">已收起</span>}
+              <div style={{ flex: 1 }} />
+              <button
+                type="button"
+                className="card-fold"
+                aria-expanded={essOpen}
+                aria-label={essOpen ? '收起文书要素' : '展开文书要素'}
+                title={essOpen ? '收起文书要素' : '展开文书要素'}
+                onClick={() => setEssOpen((v) => !v)}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M6 9l6 6 6-6"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
             </div>
+            {essOpen ? (
             <div className="section-block">
               <div className="form-grid">
                 <Field label="受检单位" span2>
@@ -1394,6 +1352,7 @@ export default function InspectTool({ projectId }: { projectId: string }) {
                 </Field>
               </div>
             </div>
+            ) : null}
           </div>
 
           <div className="card">
