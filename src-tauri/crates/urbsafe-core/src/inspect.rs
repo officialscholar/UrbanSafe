@@ -8,6 +8,7 @@
 //! 版式在 `inspectdoc`（Word，按原件模板回填）与 `inspectpdf`（PDF）里。
 
 use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
 
 use crate::db::{new_id, AppError, Result};
 use crate::models::{
@@ -456,6 +457,193 @@ pub fn serial_for_date(conn: &Connection, date: &str) -> Result<String> {
     next_serial(conn, &project.id, date)
 }
 
+/* ---------------- 交换文件：一条记录打包发给同事 ---------------- */
+
+/// 交换文件的标识：不认别的 JSON，导错文件当场报错
+pub const SHARE_FORMAT: &str = "urbsafe.inspection";
+/// 交换文件的结构版本：以后字段大改时靠它拦住老程序
+pub const SHARE_VERSION: u32 = 1;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SharePack {
+    format: String,
+    version: u32,
+    /// 导出这份文件的程序版本，只用来显示
+    #[serde(default)]
+    app: String,
+    #[serde(default)]
+    exported_at: String,
+    inspection: Inspection,
+}
+
+/// 文件名里不能出现的字符换成下划线（编号正常不含，防手工改过）
+fn safe_name(s: &str) -> String {
+    let cleaned: String = s
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.').to_string();
+    if trimmed.is_empty() {
+        "检查记录".to_string()
+    } else {
+        trimmed
+    }
+}
+
+/// 把一条检查记录写成可以发给同事的文件：照片一并装进去，对方机器上不需要原图。
+/// 落在 `data\exports\检查记录\共享\` 下，返回文件路径。
+pub fn export_share(
+    db: &std::path::Path,
+    conn: &Connection,
+    id: &str,
+) -> Result<std::path::PathBuf> {
+    let mut item = find_inspection(conn, id)?;
+    // 库里存的是 photos\xxx.jpg 相对路径，打包时一律转成 data URL
+    item.photos = item
+        .photos
+        .iter()
+        .map(|p| crate::media::to_data_url(p))
+        .collect();
+    for h in item.hazards.iter_mut() {
+        h.before_photo = crate::media::to_data_url(&h.before_photo);
+        h.after_photo = crate::media::to_data_url(&h.after_photo);
+    }
+    let exported_at: String = conn
+        .query_row("SELECT datetime('now','localtime')", [], |r| r.get(0))
+        .unwrap_or_default();
+    let pack = SharePack {
+        format: SHARE_FORMAT.to_string(),
+        version: SHARE_VERSION,
+        app: env!("CARGO_PKG_VERSION").to_string(),
+        exported_at,
+        inspection: item,
+    };
+    let json = serde_json::to_string_pretty(&pack)
+        .map_err(|e| AppError::Invalid(format!("这份记录打包失败：{e}")))?;
+    let dir = crate::pack::export_dir(db, "检查记录").join("共享");
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| AppError::Invalid(format!("建不了导出目录：{e}")))?;
+    let base = format!(
+        "{}（{}）检查记录",
+        safe_name(&pack.inspection.serial),
+        safe_name(&pack.inspection.check_date)
+    );
+    let mut path = dir.join(format!("{base}.urbsafe.json"));
+    let mut n = 2;
+    while path.exists() && n < 50 {
+        path = dir.join(format!("{base}-{n}.urbsafe.json"));
+        n += 1;
+    }
+    std::fs::write(&path, json)
+        .map_err(|e| AppError::Invalid(format!("写不了这个文件：{e}")))?;
+    Ok(path)
+}
+
+/// 只读信封头：新版把 inspection 结构改了也能先判出版本过新、报得准
+#[derive(Deserialize)]
+struct ShareHead {
+    #[serde(default)]
+    format: String,
+    #[serde(default)]
+    version: u32,
+}
+
+/// 导入同事发来的交换文件：作为一条新记录存进当前项目。
+/// 编号按检查日期重新生成（不沿用对方那台的号，免得与本机撞号），隐患行一律当新行插入。
+pub fn import_share(conn: &Connection, json: &str, project_id: &str) -> Result<Inspection> {
+    let text = json.trim();
+    if text.is_empty() {
+        return Err(AppError::Invalid("这个文件是空的".into()));
+    }
+    // 先看信封头：带 format 就按交换文件处理，坏在哪一步说得清
+    let head: ShareHead = match serde_json::from_str(text) {
+        Ok(h) => h,
+        Err(_) => {
+            return Err(AppError::Invalid(
+                "读不懂这个文件，请确认选的是检查记录导出的 .urbsafe.json".into(),
+            ))
+        }
+    };
+    if !head.format.is_empty() {
+        if head.format != SHARE_FORMAT {
+            return Err(AppError::Invalid(format!(
+                "这不是检查记录的交换文件（format={}）",
+                head.format
+            )));
+        }
+        if head.version > SHARE_VERSION {
+            return Err(AppError::Invalid(format!(
+                "这份文件来自更新的版本（v{}），请先升级软件再导入",
+                head.version
+            )));
+        }
+        let pack: SharePack = serde_json::from_str(text)
+            .map_err(|e| AppError::Invalid(format!("文件里的记录读不动：{e}")))?;
+        return import_into(conn, pack.inspection, project_id);
+    }
+    // 没带信封：也可能直接就是一份记录 JSON（手工拼的、以后别的工具导出的）
+    let item: Inspection = serde_json::from_str(text).map_err(|_| {
+        AppError::Invalid("读不懂这个文件，请确认选的是检查记录导出的 .urbsafe.json".into())
+    })?;
+    import_into(conn, item, project_id)
+}
+
+/// 把一份记录落到当前工程：换 id、换编号、隐患行全部当新行
+fn import_into(conn: &Connection, item: Inspection, project_id: &str) -> Result<Inspection> {
+    // 照片原样交给 save_inspection：data URL 会在那边落成 data\photos\ 下的文件
+    let hazards: Vec<InspectionHazardInput> = item
+        .hazards
+        .into_iter()
+        .map(|h| InspectionHazardInput {
+            // 不能带对方的行 id：带上会 UPDATE 本机同 id 的那一行
+            id: None,
+            location: h.location,
+            detail: h.detail,
+            before_photo: h.before_photo,
+            after_photo: h.after_photo,
+        })
+        .collect();
+    let check_types = if item.check_types.is_empty() {
+        vec!["日常".to_string()]
+    } else {
+        item.check_types
+    };
+    let input = InspectionInput {
+        id: None,
+        project_id: project_id.to_string(),
+        // 编号留空 = 后端按 check_date 重新给号
+        serial: String::new(),
+        check_date: item.check_date,
+        check_time: item.check_time,
+        check_types,
+        contents: item.contents,
+        content_other: item.content_other,
+        org_name: item.org_name,
+        project_name: item.project_name,
+        persons: item.persons,
+        record_text: item.record_text,
+        opinion: item.opinion,
+        rectify: item.rectify,
+        photos: item.photos,
+        resp_unit: item.resp_unit,
+        issue_dept: item.issue_dept,
+        issuer: item.issuer,
+        rectify_days: item.rectify_days,
+        fine_per_item: item.fine_per_item,
+        verifier: item.verifier,
+        rectifier: item.rectifier,
+        supervisor: item.supervisor,
+        manager: item.manager,
+        sig_off: item.sig_off,
+        hazards,
+    };
+    save_inspection(conn, &input)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -594,5 +782,92 @@ mod tests {
         let saved = save_inspection(&conn, &inp).unwrap();
         // 隐患条目不再卡 8 条
         assert_eq!(saved.hazards.len(), 10);
+    }
+
+    #[test]
+    fn import_share_makes_a_fresh_record() {
+        let conn = open_in_memory().unwrap();
+        let project = crate::repo::current_project(&conn).unwrap();
+        // 本机先有一条别的记录，占住编号 01
+        let mut mine = input(&project.id);
+        mine.project_name = "测试工程".into();
+        mine.check_date = "2026-12-21".into();
+        mine.hazards = vec![
+            InspectionHazardInput {
+                id: None,
+                location: "基坑".into(),
+                detail: "无临边防护".into(),
+                before_photo: String::new(),
+                after_photo: String::new(),
+            },
+            InspectionHazardInput {
+                id: None,
+                location: "塔吊".into(),
+                detail: "限位失效".into(),
+                before_photo: String::new(),
+                after_photo: String::new(),
+            },
+        ];
+        let local = save_inspection(&conn, &mine).unwrap();
+
+        // 同事那份：编号与隐患行 id 都带过来（真实导出就是这样），日期同一天
+        let mut theirs = local.clone();
+        theirs.id = "ins-remote".into();
+        theirs.serial = local.serial.clone();
+        theirs.project_id = "p-other".into();
+        theirs.record_text = "1、水泵房电缆沟缺少防护".into();
+        for h in theirs.hazards.iter_mut() {
+            h.location = "水泵房".into();
+            h.detail = "电缆沟缺少防护".into();
+        }
+        let pack = SharePack {
+            format: SHARE_FORMAT.to_string(),
+            version: SHARE_VERSION,
+            app: "0.1.7".into(),
+            exported_at: "2026-12-21 09:00:00".into(),
+            inspection: theirs.clone(),
+        };
+        let json = serde_json::to_string(&pack).unwrap();
+
+        let got = import_share(&conn, &json, &project.id).unwrap();
+        assert_ne!(got.id, "ins-remote", "导入要新建一条，不能沿用对方的 id");
+        assert_ne!(got.serial, theirs.serial, "同一天要重新给号，不能撞号");
+        assert_eq!(got.project_id, project.id, "一律落在当前工程");
+        assert_eq!(got.hazards.len(), theirs.hazards.len());
+        assert_eq!(got.hazards[0].location, "水泵房");
+        for h in &got.hazards {
+            assert!(!theirs.hazards.iter().any(|t| t.id == h.id), "隐患行要用本地新 id");
+        }
+        // 本机原来那条没被改：两条并存，隐患行 2 + 2
+        let total: i64 = conn
+            .query_row("SELECT COUNT(*) FROM inspection", params![], |r| r.get(0))
+            .unwrap();
+        assert_eq!(total, 2);
+        let hz: i64 = conn
+            .query_row("SELECT COUNT(*) FROM hazard", params![], |r| r.get(0))
+            .unwrap();
+        assert_eq!(hz, 4);
+    }
+
+    #[test]
+    fn import_share_rejects_junk() {
+        let conn = open_in_memory().unwrap();
+        let project = crate::repo::current_project(&conn).unwrap();
+        assert!(import_share(&conn, "   ", &project.id).is_err());
+        assert!(import_share(&conn, "{\"hello\":1}", &project.id).is_err());
+
+        // 版本过新：信封头先认出来，提示升级而不是「读不懂」
+        let mut one = input(&project.id);
+        one.project_name = "测试工程".into();
+        let real = save_inspection(&conn, &one).unwrap();
+        let too_new = format!(
+            "{{\"format\":\"{SHARE_FORMAT}\",\"version\":{},\"inspection\":{}}}",
+            SHARE_VERSION + 1,
+            serde_json::to_string(&real).unwrap()
+        );
+        let err = import_share(&conn, &too_new, &project.id)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("升级"), "版本过新要提示升级：{err}");
     }
 }

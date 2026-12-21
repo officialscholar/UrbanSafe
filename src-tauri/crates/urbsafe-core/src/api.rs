@@ -125,6 +125,8 @@ pub const COMMANDS: &[CmdSpec] = &[
     spec!("inspect_next_serial", false, "date", "按日期取下一个编号"),
     spec!("inspect_delete", true, "id", "删除检查记录"),
     spec!("inspect_export", true, "id, kind, format?", "导出三件套：kind=record|notice|reply，format=word|pdf"),
+    spec!("inspect_share_out", true, "id", "把一条检查记录打包成可导入的文件，返回路径"),
+    spec!("inspect_share_in", true, "json", "导入同事发来的记录文件，新建一条记录"),
     spec!("hazard_ledger", false, "", "隐患台账全量"),
     spec!("hazard_review", true, "input", "改隐患状态 / 复核"),
     spec!("log_hazard_promote", true, "input", "日志隐患转台账"),
@@ -1176,6 +1178,18 @@ pub fn dispatch(ctx: &Ctx<'_>, name: &str, args: &Value) -> Result<Value, String
                 inspectdoc::export(&item, &kind, &dir, &sigs)?
             };
             Ok(Value::String(shown_path(&path)))
+        }
+        "inspect_share_out" => {
+            let id = req_str(args, "id")?;
+            let path = inspect::export_share(db, conn, &id).map_err(|e| e.to_string())?;
+            Ok(Value::String(shown_path(&path)))
+        }
+        "inspect_share_in" => {
+            let json = req_str(args, "json")?;
+            let project = repo::current_project(conn).map_err(|e| e.to_string())?;
+            json_of(
+                inspect::import_share(conn, &json, &project.id).map_err(|e| e.to_string())?,
+            )
         }
 
         /* ---------------- 隐患台账 ---------------- */

@@ -492,6 +492,14 @@ export const api = {
       ? invokeCore<string>('inspect_export', { id, kind, format })
       : mockApi.inspectExport(),
 
+  /** 把一条检查记录打包成可导入的文件（发给同事），返回文件路径 */
+  inspectShareOut: (id: string): Promise<string> =>
+    isTauri() ? invokeCore<string>('inspect_share_out', { id }) : mockApi.inspectShareOut(),
+
+  /** 导入同事发来的记录文件：作为一条新记录存进当前工程 */
+  inspectShareIn: (json: string): Promise<Inspection> =>
+    isTauri() ? invokeCore<Inspection>('inspect_share_in', { json }) : mockApi.inspectShareIn(),
+
   /* 隐患台账 */
   hazardLedger: (): Promise<HazardLedgerRow[]> =>
     isTauri() ? invokeCore<HazardLedgerRow[]>('hazard_ledger') : mockApi.hazardLedger(),

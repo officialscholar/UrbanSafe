@@ -1429,6 +1429,14 @@ const mockApi = {
     throw new Error('浏览器预览不能生成 Word / PDF，请在桌面端（Tauri）使用导出');
   },
 
+  inspectShareOut: async (): Promise<string> => {
+    throw new Error('浏览器预览不能写文件，请在桌面端（Tauri）导出记录文件');
+  },
+
+  inspectShareIn: async (): Promise<Inspection> => {
+    throw new Error('浏览器预览不能导入记录文件，请在桌面端（Tauri）使用');
+  },
+
   /** 浏览器预览：把检查记录里的隐患摊平成台账（期限按检查日期 + 整改天数算） */
   hazardLedger: async (): Promise<HazardLedgerRow[]> => {
     const db = loadMock();

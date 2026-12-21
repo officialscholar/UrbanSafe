@@ -800,6 +800,25 @@ fn inspect_export(
     Ok(path.to_string_lossy().to_string())
 }
 
+/// 把一条检查记录打包成可导入的文件（发给同事），返回文件路径
+#[tauri::command(async)]
+fn inspect_share_out(state: tauri::State<'_, AppState>, id: String) -> Result<String, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let path = inspect::export_share(&state.db_path, &conn, &id).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// 导入同事发来的记录文件：作为一条新记录存进当前项目
+#[tauri::command(async)]
+fn inspect_share_in(
+    state: tauri::State<'_, AppState>,
+    json: String,
+) -> Result<Inspection, String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let project = repo::current_project(&conn).map_err(|e| e.to_string())?;
+    inspect::import_share(&conn, &json, &project.id).map_err(|e| e.to_string())
+}
+
 /* ============================ 隐患台账 ============================ */
 
 /// 台账全量：一条隐患一行，前端自己筛
@@ -1343,6 +1362,8 @@ fn main() {
             inspect_next_serial,
             inspect_delete,
             inspect_export,
+            inspect_share_out,
+            inspect_share_in,
             hazard_ledger,
             hazard_review,
             log_hazard_promote,

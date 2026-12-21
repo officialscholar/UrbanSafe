@@ -206,16 +206,20 @@ function OutputMenu({
   onFormat,
   onSave,
   onExport,
+  onShare,
   saving,
   exporting,
+  sharing,
   canSave,
 }: {
   format: 'word' | 'pdf';
   onFormat: (f: 'word' | 'pdf') => void;
   onSave: () => void;
   onExport: (kind: InspectionKind) => void;
+  onShare: () => void;
   saving: boolean;
   exporting: string | null;
+  sharing: boolean;
   canSave: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -306,6 +310,20 @@ function OutputMenu({
               </span>
             </button>
           ))}
+          <div className="menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-option"
+            disabled={sharing || exporting !== null}
+            onClick={() => {
+              setOpen(false);
+              onShare();
+            }}
+          >
+            <span className="menu-option-text">导出记录文件</span>
+            <span className="menu-option-meta">{sharing ? '打包中…' : '发同事'}</span>
+          </button>
         </div>
       ) : null}
     </div>
@@ -353,6 +371,9 @@ export default function InspectTool({ projectId }: { projectId: string }) {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState('');
   const [exporting, setExporting] = useState<string | null>(null);
+  // 交换文件：导出打包中 / 导入读取中
+  const [sharing, setSharing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [format, setFormat] = useState<'word' | 'pdf'>('word');
   const [message, setMessage] = useState<{
     tone: 'ok' | 'error';
@@ -366,6 +387,8 @@ export default function InspectTool({ projectId }: { projectId: string }) {
   const [essOpen, setEssOpen] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState<Inspection | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  /** 选「.urbsafe.json」交换文件用的隐藏 input */
+  const importRef = useRef<HTMLInputElement | null>(null);
   /** 上一次自动填的整改情况，用来判断用户有没有自己改过 */
   const autoRectifyRef = useRef('');
 
@@ -676,6 +699,58 @@ export default function InspectTool({ projectId }: { projectId: string }) {
     }
   };
 
+  /* ---------------- 交换文件：导出给同事 / 导入同事的记录 ---------------- */
+
+  /** 把当前这条打包成一个 .urbsafe.json（照片一起装进去），落在「导出文件夹\共享」里 */
+  const doShareOut = async () => {
+    setMessage(null);
+    const saved = await save(true);
+    const id = saved?.id ?? draftRef.current.id;
+    if (!id) {
+      setMessage({ tone: 'error', text: '先填好内容并保存，才能导出记录文件' });
+      return;
+    }
+    if (sharing) return;
+    setSharing(true);
+    try {
+      const path = await api.inspectShareOut(id);
+      const name = path.split(/[\\/]/).pop() ?? path;
+      setMessage({
+        tone: 'ok',
+        text: `已导出「${name}」，在「导出文件夹」的「共享」里，发给同事即可`,
+      });
+    } catch (e) {
+      setMessage({ tone: 'error', text: String(e) });
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  /** 导入同事发来的记录文件：存成当前工程的一条新记录并直接打开 */
+  const doShareIn = async (file: File) => {
+    setMessage(null);
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const item = await api.inspectShareIn(text);
+      const b = await api.inspectBootstrap(today());
+      setBoot(b);
+      setList(b.inspections);
+      setDraft(toInput(item));
+      setDirty(false);
+      setSavedAt(nowTime());
+      setSlot('record');
+      setMessage({
+        tone: 'ok',
+        text: `已导入 ${item.serial}（${item.hazards.length} 条隐患），编号按本机日期重新给过；改完自动保存`,
+      });
+    } catch (e) {
+      setMessage({ tone: 'error', text: String(e) });
+    } finally {
+      setImporting(false);
+    }
+  };
+
   /* ---------------- 新建 / 打开 / 删除 ---------------- */
 
   const startNew = async () => {
@@ -929,6 +1004,15 @@ export default function InspectTool({ projectId }: { projectId: string }) {
         >
           复制上一条
         </Button>
+        <Button
+          variant="quiet"
+          size="sm"
+          disabled={importing}
+          onClick={() => importRef.current?.click()}
+          title="选择同事发来的「.urbsafe.json」记录文件，导入后可直接修改"
+        >
+          {importing ? '导入中…' : '导入记录'}
+        </Button>
         <div style={{ flex: 1 }} />
         <span className="save-state" title="输入停顿 0.6 秒自动保存，也可以按 Ctrl+S">
           {saving
@@ -946,11 +1030,25 @@ export default function InspectTool({ projectId }: { projectId: string }) {
           onFormat={setFormat}
           onSave={() => void save()}
           onExport={(kind) => void doExport(kind)}
+          onShare={() => void doShareOut()}
           saving={saving}
           exporting={exporting}
+          sharing={sharing}
           canSave={canSave}
         />
       </div>
+
+      <input
+        ref={importRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void doShareIn(f);
+          e.target.value = ''; // 同一个文件能再导一次
+        }}
+      />
 
       {message ? (
         <div className={`notice${message.tone === 'error' ? ' notice--error' : ''}`}>
