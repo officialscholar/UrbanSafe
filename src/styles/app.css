@@ -2887,47 +2887,73 @@ table.data td.cell-wrap {
   padding-bottom: var(--space-2);
 }
 
-/* ===== 隐患台账 · 汇总条 =====
-   四个数字放在一条带上下细分隔线的横带里，等宽四段、中间一条竖线分开：
-   不再用四个各自带边框的圆角块（大小不一、间隔也凑不齐）。 */
-.ledger-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-top: var(--space-3);
-  border-top: 1px solid var(--separator);
-  border-bottom: 1px solid var(--separator);
+/* ===== 隐患台账 · 顶部一行 + 卡头统计 =====
+   2026-12-21 用户定调：撤掉「整改情况」卡片，筛选与「导出台账」并到页面顶部一行，
+   统计只留三项（未整改 / 逾期未复核 / 复核完成率）压到「隐患明细」卡头右上角。 */
+.hazard-topbar {
+  margin-bottom: var(--space-3);
 }
 
-.ledger-metric {
+.hazard-stats {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: var(--space-3) var(--space-4);
+  align-items: center;
+  gap: var(--space-4);
+  align-self: center;
 }
 
-.ledger-metric:first-child { padding-left: 0; }
-
-.ledger-metric + .ledger-metric { border-left: 1px solid var(--separator); }
-
-.ledger-metric-label {
-  font-size: var(--text-footnote);
-  color: var(--label-secondary);
+.hazard-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  white-space: nowrap;
 }
 
-.ledger-metric-value {
-  font-size: var(--text-title1);
+.hazard-stat-num {
+  font-size: var(--text-subhead);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
   font-variant-numeric: tabular-nums;
 }
 
-.ledger-metric-value.is-warn { color: var(--system-orange); }
-.ledger-metric-value.is-danger { color: var(--system-red); }
-.ledger-metric-value.is-ok { color: var(--system-green); }
+.hazard-stat-num.is-warn { color: var(--system-orange); }
+.hazard-stat-num.is-danger { color: var(--system-red); }
+.hazard-stat-num.is-ok { color: var(--system-green); }
 
-/* 筛选行与汇总条之间留一口气，不再贴着统计块 */
-.ledger-filters { padding-top: var(--space-4); }
+.hazard-stat-label {
+  font-size: var(--text-footnote);
+  color: var(--label-secondary);
+}
+
+/* 右键「向下填充」菜单：自绘（固定定位 + portal），不用原生上下文菜单 */
+.fill-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.fill-menu > button {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--label-primary);
+  font-size: var(--text-callout);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fill-menu > button:hover { background: var(--fill-quaternary); }
+
 /* 工具条右侧那一簇（统计文字 / 保存状态 / 保存按钮）：
    窄窗口换行时靠右站住，不会再掉到第二行最左边。 */
 .toolbar-right {

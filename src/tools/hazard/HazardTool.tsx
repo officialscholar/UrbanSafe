@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, isTauri } from '@/core/api';
 import type { HazardLedgerRow, HazardStatus } from '@/core/types';
 import { Badge, Button, Empty, ExportsButton, MenuSelect } from '@/ui';
@@ -18,6 +19,29 @@ const STATUSES: HazardStatus[] = ['未整改', '已整改', '已复核'];
    这样删除照片会自动回到未整改，也不需要额外记"这条是自动置的"。 */
 const isAutoDone = (row: HazardLedgerRow): boolean => !row.status && row.hasAfter;
 
+/* 日期向下填充用的「+n 天」：只认 YYYY-MM-DD，跨月跨年由 Date 自己滚。
+   一律用 UTC 构造，避免本地时区把 12-31 加一天算成 12-31 23:00。 */
+const addDays = (iso: string, n: number): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  dt.setUTCDate(dt.getUTCDate() + n);
+  return dt.toISOString().slice(0, 10);
+};
+
+const todayIso = (): string => {
+  const d = new Date();
+  const p = (v: number) => String(v).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+type FillMenu = {
+  x: number;
+  y: number;
+  kind: 'date' | 'note';
+  index: number;
+};
+
 export default function HazardTool({
   projectId,
   onOpenTool,
@@ -35,6 +59,8 @@ export default function HazardTool({
   const [status, setStatus] = useState<string[]>([]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  /** 右键填充菜单：位置 + 哪一列 + 从第几行起往下填 */
+  const [fill, setFill] = useState<FillMenu | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -88,6 +114,82 @@ export default function HazardTool({
     }
   };
 
+  /** 右键填充菜单（复核日期 / 复核说明）。用自绘菜单，不接管浏览器原生右键。 */
+
+  useEffect(() => {
+    if (!fill) return;
+    const close = () => setFill(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFill(null);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [fill]);
+
+  /** 从本行往下填：日期按天递增（或都用同一天），说明复制本行文字。
+   *  只填「已复核」的行——状态没到已复核时复核日期是灰的，填了也改不动。 */
+  const doFill = async (menu: FillMenu, mode: 'seq' | 'same') => {
+    setFill(null);
+    const baseRow = shown[menu.index];
+    if (!baseRow) return;
+    const targets = shown.slice(menu.index + 1);
+    if (!targets.length) {
+      setNote('本行已在最后一条，下面没有可填充的行');
+      return;
+    }
+
+    if (menu.kind === 'note') {
+      const text = baseRow.reviewNote;
+      if (!text) {
+        setNote('本行复核说明是空的，先写一条再向下填充');
+        return;
+      }
+      let filled = 0;
+      for (const r of targets) {
+        if (r.reviewNote === text) continue;
+        await patch(r, { reviewNote: text });
+        filled += 1;
+      }
+      setNote(filled ? `已向下填充复核说明 ${filled} 条` : '下面的复核说明已经是这个内容');
+      return;
+    }
+
+    const start = baseRow.reviewDate || todayIso();
+    let n = 0;
+    let filled = 0;
+    let skipped = 0;
+    for (const r of targets) {
+      if (statusOf(r) !== '已复核') {
+        skipped += 1;
+        continue;
+      }
+      n += 1;
+      const next = mode === 'seq' ? addDays(start, n) : start;
+      if (r.reviewDate === next) continue;
+      await patch(r, { reviewDate: next });
+      filled += 1;
+    }
+    if (!filled) {
+      setNote(
+        skipped
+          ? '下面的行状态还不是「已复核」，先把状态改过来再填日期'
+          : '下面的复核日期已经是这个值',
+      );
+      return;
+    }
+    setNote(
+      skipped
+        ? `已向下填充复核日期 ${filled} 条（跳过 ${skipped} 条未到「已复核」的行）`
+        : `已向下填充复核日期 ${filled} 条`,
+    );
+  };
+
   const exportCsv = async () => {
     if (!shown.length) {
       setError('当前筛选下没有隐患可导出');
@@ -139,79 +241,52 @@ export default function HazardTool({
 
   return (
     <div className="canvas-inner">
-      <div className="card">
-        <div className="card-head">
-          <span className="card-title">整改情况</span>
-          <div style={{ flex: 1 }} />
+      {/* 顶部一行：筛选在左，导出在右，全部 32px 共中线。
+          2026-12-21 用户定调：去掉「整改情况」卡片，筛选条与导出台账并到一行，
+          三个统计（未整改 / 逾期未复核 / 复核完成率）压到「隐患明细」卡头右上角。 */}
+      <div className="filters filters--wrap filters--inline hazard-topbar">
+        <div className="chip-field">
+          <span>状态</span>
+          <MenuSelect
+            value={status}
+            options={STATUSES as string[]}
+            onChange={setStatus}
+            multiple
+            placeholder="全部"
+            ariaLabel="按整改状态筛选"
+          />
+        </div>
+        <div className="chip-field">
+          <span>检查日期</span>
+          <div className="chip-row">
+            <input
+              className="input"
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              aria-label="起始检查日期"
+            />
+            <span>—</span>
+            <input
+              className="input"
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              aria-label="截止检查日期"
+            />
+          </div>
+        </div>
+        {filtered ? (
+          <Button variant="quiet" size="sm" onClick={clearFilters}>
+            清除筛选
+          </Button>
+        ) : null}
+        <div className="toolbar-right">
           {note ? <span className="card-hint">{note}</span> : null}
+          <ExportsButton onClick={() => void openDir()} />
           <Button size="sm" variant="primary" onClick={() => void exportCsv()}>
             导出台账
           </Button>
-          <ExportsButton onClick={() => void openDir()} />
-        </div>
-
-        <div className="ledger-summary">
-          <div className="ledger-metric">
-            <span className="ledger-metric-label">隐患总数</span>
-            <span className="ledger-metric-value">{stats.total}</span>
-          </div>
-          <div className="ledger-metric">
-            <span className="ledger-metric-label">未整改</span>
-            <span className={`ledger-metric-value${stats.pending ? ' is-warn' : ''}`}>
-              {stats.pending}
-            </span>
-          </div>
-          <div className="ledger-metric">
-            <span className="ledger-metric-label">逾期未复核</span>
-            <span className={`ledger-metric-value${stats.overdue ? ' is-danger' : ''}`}>
-              {stats.overdue}
-            </span>
-          </div>
-          <div className="ledger-metric">
-            <span className="ledger-metric-label">复核完成率</span>
-            <span className={`ledger-metric-value${stats.rate === 100 ? ' is-ok' : ''}`}>
-              {stats.rate}%
-            </span>
-          </div>
-        </div>
-
-        <div className="filters filters--wrap filters--inline ledger-filters">
-          <div className="chip-field">
-            <span>状态</span>
-            <MenuSelect
-              value={status}
-              options={STATUSES as string[]}
-              onChange={setStatus}
-              multiple
-              placeholder="全部"
-              ariaLabel="按整改状态筛选"
-            />
-          </div>
-          <div className="chip-field">
-            <span>检查日期</span>
-            <div className="chip-row">
-              <input
-                className="input"
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                aria-label="起始检查日期"
-              />
-              <span>—</span>
-              <input
-                className="input"
-                type="date"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                aria-label="截止检查日期"
-              />
-            </div>
-          </div>
-          {filtered ? (
-            <Button variant="quiet" size="sm" onClick={clearFilters}>
-              清除筛选
-            </Button>
-          ) : null}
         </div>
       </div>
 
@@ -221,6 +296,27 @@ export default function HazardTool({
           <span className="card-hint">
             {shown.length} / {rows.length} 条
           </span>
+          <div style={{ flex: 1 }} />
+          <div className="hazard-stats" aria-label="整改统计">
+            <span className="hazard-stat">
+              <span className={`hazard-stat-num${stats.pending ? ' is-warn' : ''}`}>
+                {stats.pending}
+              </span>
+              <span className="hazard-stat-label">未整改</span>
+            </span>
+            <span className="hazard-stat">
+              <span className={`hazard-stat-num${stats.overdue ? ' is-danger' : ''}`}>
+                {stats.overdue}
+              </span>
+              <span className="hazard-stat-label">逾期未复核</span>
+            </span>
+            <span className="hazard-stat">
+              <span className={`hazard-stat-num${stats.rate === 100 ? ' is-ok' : ''}`}>
+                {stats.rate}%
+              </span>
+              <span className="hazard-stat-label">复核完成率</span>
+            </span>
+          </div>
         </div>
 
         {rows.length === 0 ? (
@@ -313,7 +409,16 @@ export default function HazardTool({
                           value={r.reviewDate}
                           disabled={st !== '已复核'}
                           aria-label="复核日期"
+                          title="右键可向下批量填充"
                           onChange={(e) => void patch(r, { reviewDate: e.target.value })}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            if (st !== '已复核') {
+                              setNote('先把这一行的状态改成「已复核」，复核日期才能填');
+                              return;
+                            }
+                            setFill({ x: e.clientX, y: e.clientY, kind: 'date', index: i });
+                          }}
                         />
                       </td>
                       <td>
@@ -322,7 +427,12 @@ export default function HazardTool({
                           value={r.reviewNote}
                           placeholder={st === '已复核' ? '复查情况' : ''}
                           aria-label="复核说明"
+                          title="右键可向下批量填充"
                           onChange={(e) => void patch(r, { reviewNote: e.target.value })}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            setFill({ x: e.clientX, y: e.clientY, kind: 'note', index: i });
+                          }}
                         />
                       </td>
                       <td className="is-center">
@@ -359,6 +469,37 @@ export default function HazardTool({
           <span>{error}</span>
         </div>
       ) : null}
+
+      {fill
+        ? createPortal(
+            <div
+              className="fill-menu"
+              role="menu"
+              aria-label="向下填充"
+              style={{
+                left: Math.max(8, Math.min(fill.x, window.innerWidth - 236)),
+                top: Math.max(8, Math.min(fill.y, window.innerHeight - 150)),
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              {fill.kind === 'date' ? (
+                <>
+                  <button type="button" role="menuitem" onClick={() => void doFill(fill, 'seq')}>
+                    向下填充 · 日期每天 +1
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => void doFill(fill, 'same')}>
+                    向下填充 · 都用这一天
+                  </button>
+                </>
+              ) : (
+                <button type="button" role="menuitem" onClick={() => void doFill(fill, 'same')}>
+                  向下填充 · 复制本行说明
+                </button>
+              )}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
