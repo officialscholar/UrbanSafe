@@ -28,9 +28,7 @@ export const toolComponents: Record<string, ToolComponent> = {
   'safety-log': ({ ctx }) => <SafetyLogTool projectId={ctx.project.id} />,
   penalty: ({ ctx }) => <PenaltyTool projectId={ctx.project.id} />,
   inspection: ({ ctx }) => <InspectTool projectId={ctx.project.id} />,
-  hazard: ({ ctx }) => (
-    <HazardTool projectId={ctx.project.id} onOpenTool={ctx.openTool} />
-  ),
+  hazard: ({ ctx }) => <HazardTool projectId={ctx.project.id} />,
   basic: ({ ctx }) => (
     <BasicDataTool projectId={ctx.project.id} reloadBoot={ctx.reloadBoot} />
   ),

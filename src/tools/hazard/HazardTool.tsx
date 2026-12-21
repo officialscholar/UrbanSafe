@@ -262,13 +262,7 @@ function ReviewCell({
   );
 }
 
-export default function HazardTool({
-  projectId,
-  onOpenTool,
-}: {
-  projectId: string;
-  onOpenTool?: (id: string) => void;
-}) {
+export default function HazardTool({ projectId }: { projectId: string }) {
   const [rows, setRows] = useState<HazardLedgerRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -430,21 +424,6 @@ export default function HazardTool({
     }
   };
 
-  /** 直接开罚单：把这一条隐患塞进 sessionStorage，切到处罚单工具自动带出来 */
-  const openPenalty = (r: HazardLedgerRow) => {
-    const reason = [r.location, r.detail].filter(Boolean).join('：');
-    const payload = {
-      unit: r.unit,
-      reason,
-      amount: r.finePerItem,
-      hazardIds: [r.id],
-    };
-    sessionStorage.setItem('urbsafe.pendingPenalty', JSON.stringify(payload));
-    // 工具页常驻挂载，靠事件把草稿递过去，再切页
-    window.dispatchEvent(new CustomEvent('urbsafe:open-penalty', { detail: payload }));
-    onOpenTool?.('penalty');
-  };
-
   const openDir = async () => {
     try {
       await api.openExportsDir();
@@ -566,9 +545,6 @@ export default function HazardTool({
                   <th style={{ width: 96 }}>状态</th>
                   <th style={{ width: 128 }}>复核日期</th>
                   <th style={{ width: 112 }}>复核说明</th>
-                  <th style={{ width: 84 }} className="is-center">
-                    处罚
-                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -646,20 +622,6 @@ export default function HazardTool({
                             setFill({ x: e.clientX, y: e.clientY, kind: 'note', index: i });
                           }}
                         />
-                      </td>
-                      <td className="is-center">
-                        {r.penaltyId ? (
-                          <Badge tone="orange">已处罚</Badge>
-                        ) : (
-                          <Button
-                            variant="quiet"
-                            size="sm"
-                            onClick={() => openPenalty(r)}
-                            title="按这条隐患开一张违约处罚单"
-                          >
-                            开单
-                          </Button>
-                        )}
                       </td>
                     </tr>
                   );
