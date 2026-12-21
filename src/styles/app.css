@@ -2924,6 +2924,59 @@ table.data td.cell-wrap {
   color: var(--label-secondary);
 }
 
+/* 复核日期格：可键盘敲的文本框 + 右侧日历按钮（2026-12-21）
+   原生 type=date 在 WebView2 里是分段录入，敲 20261221 会变成 122120-02-06；
+   所以主输入用 text，日历按钮只负责弹原生日历。 */
+.date-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.date-cell > .input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 26px;
+  font-size: var(--text-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.date-cell > .date-pick {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.date-cell > .date-pick:hover {
+  background: var(--fill-quaternary);
+}
+
+/* 隐藏的原生 date 框：只用它的 showPicker()，不能 display:none（那样弹不出来） */
+.date-cell > .date-native {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* 右键「向下填充」菜单：自绘（固定定位 + portal），不用原生上下文菜单 */
 .fill-menu {
   position: fixed;

@@ -36,6 +36,35 @@ const todayIso = (): string => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
+/** 把用户手敲的日期收成 YYYY-MM-DD。
+ *  认这些写法：20261221 / 2026-12-21 / 2026/12/21 / 2026.12.21 / 2026年12月21日。
+ *  返回 null = 看不懂或日期不存在（2 月 30 日这种）。空串返回 ''（表示清空）。 */
+const normalizeDate = (raw: string): string | null => {
+  const s = raw.trim();
+  if (!s) return '';
+  const digits = s.replace(/\D/g, '');
+  let y = 0;
+  let m = 0;
+  let d = 0;
+  const parts = /^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/.exec(s);
+  if (parts) {
+    y = Number(parts[1]);
+    m = Number(parts[2]);
+    d = Number(parts[3]);
+  } else if (digits.length === 8) {
+    y = Number(digits.slice(0, 4));
+    m = Number(digits.slice(4, 6));
+    d = Number(digits.slice(6, 8));
+  } else {
+    return null;
+  }
+  if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  const p = (v: number) => String(v).padStart(2, '0');
+  return `${y}-${p(m)}-${p(d)}`;
+};
+
 type FillMenu = {
   x: number;
   y: number;
@@ -56,11 +85,13 @@ function ReviewCell({
   kind,
   onCommit,
   onOpenFill,
+  onInvalid,
 }: {
   row: HazardLedgerRow;
   kind: 'date' | 'note';
   onCommit: (value: string) => void;
-  onOpenFill: (e: React.MouseEvent<HTMLInputElement>) => void;
+  onOpenFill: (e: React.MouseEvent<HTMLElement>) => void;
+  onInvalid?: (msg: string) => void;
 }) {
   const value = kind === 'date' ? row.reviewDate : row.reviewNote;
   const [draft, setDraft] = useState(value);
@@ -73,6 +104,8 @@ function ReviewCell({
   const pendingRef = useRef<string | null>(null);
   const timerRef = useRef<number | null>(null);
   const composingRef = useRef(false);
+  /** 只用来弹原生日历的隐藏 date 框（真正的输入框是 text，敲字才顺手） */
+  const pickerRef = useRef<HTMLInputElement | null>(null);
 
   // 不聚焦时跟随外部值（下拉填充、切筛选、保存回写）
   useEffect(() => {
@@ -92,38 +125,120 @@ function ReviewCell({
 
   const flush = () => {
     clearTimer();
-    const v = draftRef.current;
+    let v = draftRef.current;
+    if (kind === 'date') {
+      const n = normalizeDate(v);
+      if (n === null) {
+        // 看不懂就别写脏库：退回上一次的值，并告诉用户该写成什么样
+        setDraft(savedRef.current);
+        draftRef.current = savedRef.current;
+        onInvalid?.('日期没看懂，写成 2026-12-21 或 20261221 都行');
+        return;
+      }
+      if (n !== v) {
+        setDraft(n);
+        draftRef.current = n;
+      }
+      v = n;
+    }
     if (v === savedRef.current) return;
     pendingRef.current = v;
     onCommit(v);
   };
 
+  /** 说明是中文长文本：停手 600ms 落库；日期只在失焦 / 回车 / 离开页面时落库，
+   *  免得敲到一半（"2026-12"）就被当成非法日期打回来。 */
   const schedule = () => {
     clearTimer();
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
-      const v = draftRef.current;
-      if (v === savedRef.current) return;
-      pendingRef.current = v;
-      onCommit(v);
+      flush();
     }, AUTOSAVE_DELAY);
   };
 
   useFlushOnLeave(flush);
   useEffect(() => clearTimer, []);
 
+  const pickDate = () => {
+    const el = pickerRef.current;
+    if (!el) return;
+    // Chromium 支持 showPicker()，直接弹原生日历；不支持就退回 click()
+    const anyEl = el as HTMLInputElement & { showPicker?: () => void };
+    try {
+      if (typeof anyEl.showPicker === 'function') anyEl.showPicker();
+      else el.click();
+    } catch {
+      el.click();
+    }
+  };
+
+  if (kind === 'date') {
+    return (
+      <div className="date-cell">
+        <input
+          className="input"
+          type="text"
+          inputMode="numeric"
+          value={draft}
+          placeholder="2026-12-21"
+          aria-label="复核日期"
+          title="可以直接敲 20261221，也可以点右边的日历选；填了日期会自动记为「已复核」，右键可向下批量填充"
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            flush();
+          }}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              flush();
+              (e.currentTarget as HTMLInputElement).blur();
+            } else if (e.key === 'Escape') {
+              setDraft(savedRef.current);
+              draftRef.current = savedRef.current;
+              (e.currentTarget as HTMLInputElement).blur();
+            }
+          }}
+          onContextMenu={onOpenFill}
+        />
+        <button
+          type="button"
+          className="date-pick"
+          aria-label="打开日历选日期"
+          title="打开日历"
+          onClick={pickDate}
+        >
+          📅
+        </button>
+        <input
+          ref={pickerRef}
+          className="date-native"
+          type="date"
+          tabIndex={-1}
+          aria-hidden="true"
+          value={/^\d{4}-\d{2}-\d{2}$/.test(draft) ? draft : ''}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (!v) return;
+            setDraft(v);
+            draftRef.current = v;
+            pendingRef.current = v;
+            onCommit(v);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <input
       className="input"
-      type={kind === 'date' ? 'date' : 'text'}
+      type="text"
       value={draft}
-      placeholder={kind === 'note' && statusOf(row) === '已复核' ? '复查情况' : ''}
-      aria-label={kind === 'date' ? '复核日期' : '复核说明'}
-      title={
-        kind === 'date'
-          ? '填了日期会自动记为「已复核」；右键可向下批量填充'
-          : '右键可向下批量填充'
-      }
+      placeholder={statusOf(row) === '已复核' ? '复查情况' : ''}
+      aria-label="复核说明"
+      title="右键可向下批量填充"
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
@@ -132,7 +247,7 @@ function ReviewCell({
       onChange={(e) => {
         setDraft(e.target.value);
         // 拼音还在拼（composing）时先不排期，等合上再落库
-        if (kind === 'note' && composingRef.current) return;
+        if (composingRef.current) return;
         schedule();
       }}
       onCompositionStart={() => {
@@ -140,7 +255,7 @@ function ReviewCell({
       }}
       onCompositionEnd={() => {
         composingRef.current = false;
-        if (kind === 'note') schedule();
+        schedule();
       }}
       onContextMenu={onOpenFill}
     />
@@ -507,6 +622,7 @@ export default function HazardTool({
                           row={r}
                           kind="date"
                           onCommit={(v) => commitReview(r, 'date', v)}
+                          onInvalid={setNote}
                           onOpenFill={(e) => {
                             e.preventDefault();
                             setFill({ x: e.clientX, y: e.clientY, kind: 'date', index: i });
