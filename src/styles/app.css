@@ -2402,6 +2402,50 @@ table.data td.cell-wrap {
 .log-day.is-active { background: rgba(0, 122, 255, 0.1); border-color: rgba(0, 122, 255, 0.24); }
 .log-day .day-date { font-family: var(--font-mono); font-size: var(--text-caption1); }
 .log-day .day-meta { margin-left: auto; color: var(--label-secondary); font-size: var(--text-caption1); }
+
+/* 记录行尾的删除 ✕：平时不占位也不显示，滑到这行 / Tab 聚焦时才出现（2026-12-21 用户定调：
+   把「删除当天日志」大按钮撤掉，改成逐条删）。常驻 26px 右侧留白，出现时不推挤文字。 */
+.log-day {
+  position: relative;
+  padding-right: 30px;
+}
+.log-day-x {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--label-secondary);
+  font-size: var(--text-caption1);
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.log-day:hover .log-day-x,
+.log-day:focus-within .log-day-x {
+  opacity: 1;
+  pointer-events: auto;
+}
+.log-day-x:hover {
+  background: rgba(255, 59, 48, 0.14);
+  color: var(--system-red);
+}
+.log-day-x:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  outline: 2px solid var(--system-blue);
+  outline-offset: 1px;
+}
 .export-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 /* ===== 检查记录：隐患卡 ===== */
@@ -3487,6 +3531,20 @@ table.data td.cell-wrap {
 }
 
 
+
+/* 工具条里的自绘下拉（ComboCell，包在 .loc-cell 里，不是 .filters 的直接子元素）：
+   天气框这类要和旁边的 32px 按钮共中线，2026-12-21 用户报「天气框明显比按钮高」就是这里漏了。 */
+.filters > .loc-cell > .input,
+.toolbar-right > .loc-cell > .input,
+.card-head > .loc-cell > .input {
+  min-height: 32px;
+  height: 32px;
+  font-size: var(--text-callout);
+  padding-top: 0;
+  padding-bottom: 0;
+  border-color: var(--separator-opaque);
+  background: var(--bg-primary);
+}
 
 /* 筛选条里「标签 + 自绘下拉」这一组的触发器同样压到 32（menu-select 容器随内容收缩） */
 .filters .chip-field .menu-select > .menu-trigger,

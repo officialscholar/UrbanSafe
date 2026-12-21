@@ -362,7 +362,13 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
   const [savedAt, setSavedAt] = useState('');
   const [saveTick, setSaveTick] = useState(0);
   const [exporting, setExporting] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  /** 导出下拉（当日 / 整月）：触发器就在原「保存」的位置 */
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportBoxRef = useRef<HTMLDivElement>(null);
+  /** 待确认删除的那一条记录（右侧列表行尾的 ✕ 点出来的） */
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; logDate: string } | null>(
+    null,
+  );
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(
     null,
   );
@@ -690,33 +696,50 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
     setDate(next);
   };
 
-  const remove = async () => {
-    if (!draft.id) return;
+  /** 删一条日志：右侧列表行尾的 ✕ 点出来，删除前先弹确认。
+   *  删的是当前正在编辑的那一天，就把编辑区清空（签名人沿用上一条）。 */
+  const removeLog = async (target: { id: string; logDate: string }) => {
     try {
-      await api.safetyLogDelete(draft.id);
-      setConfirmDelete(false);
+      await api.safetyLogDelete(target.id);
+      setPendingDelete(null);
       const all = await api.safetyLogList('1900-01-01', '2999-12-31');
       setLogs(all.filter((l) => l.logDate.startsWith(date.slice(0, 7))));
-      const found = all.find((l) => l.logDate === date);
-      const prev = prevSignOf(all, date);
-      setDraft(
-        found
-          ? fromLog(found)
-          : {
-              ...emptyDraft(projectId, date),
-              signer: prev?.signer || prefSignerName,
-              sigOff: prev?.sigOff ?? 'signer',
-            },
-      );
-      setDirty(false);
-      setSavedAt('');
-      signerFilledRef.current = date;
-      setMessage({ tone: 'ok', text: `已删除 ${date} 的日志` });
+      if (target.logDate === date) {
+        const prev = prevSignOf(all, date);
+        setDraft({
+          ...emptyDraft(projectId, date),
+          signer: prev?.signer || prefSignerName,
+          sigOff: prev?.sigOff ?? 'signer',
+        });
+        setDirty(false);
+        setSavedAt('');
+        signerFilledRef.current = date;
+      }
+      setMessage({ tone: 'ok', text: `已删除 ${target.logDate} 的日志` });
     } catch (e) {
-      setConfirmDelete(false);
+      setPendingDelete(null);
       setMessage({ tone: 'error', text: String(e) });
     }
   };
+
+  /* 导出下拉：点外部 / Esc 收起（和检查记录的「保存 / 导出」同一套交互） */
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!exportBoxRef.current?.contains(e.target as Node)) setExportOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExportOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('click', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('click', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [exportOpen]);
 
   /** 打开导出文件夹（按钮在日期选择器后面） */
   const openExports = () => {
@@ -829,14 +852,9 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
           onChange={(v) => patch('weather', v)}
         />
         <ExportsButton onClick={openExports} />
-        {draft.id ? (
-          <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
-            删除当天日志
-          </Button>
-        ) : null}
         <div className="toolbar-right">
           <span className="toolbar-meta">
-            本月已填 {logs.length} / {monthDays} 天 · 本页已写 {filled} / 8 段
+            本月 {logs.length}/{monthDays} 天 · 本页 {filled}/8 段
           </span>
           <span className="save-state" title="输入停顿 0.6 秒自动保存，也可以按 Ctrl+S">
             {saving
@@ -849,9 +867,48 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
                   ? `已保存 ${savedAt}`
                   : '自动保存已开启'}
           </span>
-          <Button variant="primary" onClick={() => void save()} disabled={saving}>
-            {saving ? '保存中…' : '保存'}
-          </Button>
+          {/* 导出放在原「保存」的位置：保存已经全自动，这个位置留给唯一的手动动作 */}
+          <div className="menu-select" ref={exportBoxRef}>
+            <button
+              type="button"
+              className={`btn btn-primary${exportOpen ? ' is-open' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
+              disabled={exporting !== null}
+              onClick={() => setExportOpen((v) => !v)}
+            >
+              {exporting !== null ? '生成中…' : '导出 PDF'}
+              <span className="menu-caret" aria-hidden="true">
+                ⌄
+              </span>
+            </button>
+            {exportOpen ? (
+              <div className="menu-panel output-panel" role="menu" aria-label="导出安全日志">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-option"
+                  onClick={() => {
+                    setExportOpen(false);
+                    void exportPdf('day');
+                  }}
+                >
+                  <span className="menu-option-text">导出当日（{date.slice(5)}）</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="menu-option"
+                  onClick={() => {
+                    setExportOpen(false);
+                    void exportPdf('month');
+                  }}
+                >
+                  <span className="menu-option-text">导出整月（{month}）</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -1127,31 +1184,6 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
         <aside className="log-side">
           <div className="card">
             <div className="card-head">
-              <span className="card-title">导出 PDF</span>
-              <span className="card-hint">按原表 A4 版式</span>
-            </div>
-            <div className="export-row">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => void exportPdf('day')}
-                disabled={exporting !== null}
-              >
-                {exporting === 'day' ? '生成中…' : '导出当日'}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void exportPdf('month')}
-                disabled={exporting !== null}
-              >
-                {exporting === 'month' ? '生成中…' : '导出整月'}
-              </Button>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-head">
               <span className="card-title">{month} 记录</span>
               <span className="card-hint">
                 {logs.length} / {monthDays} 天
@@ -1161,14 +1193,23 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
               <span style={{ width: `${Math.min(100, (logs.length / Math.max(monthDays, 1)) * 100)}%` }} />
             </div>
             {monthList.length === 0 ? (
-              <Empty title="本月还没记录" hint="填好左边内容，点「保存」就是当天的日志。" />
+              <Empty title="本月还没记录" hint="填好左边内容，停手就会自动保存成当天的日志。" />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 {monthList.map((l) => (
-                  <button
+                  <div
                     key={l.id}
                     className={`log-day${l.logDate === date ? ' is-active' : ''}`}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => void goto(l.logDate)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        void goto(l.logDate);
+                      }
+                    }}
+                    title={`打开 ${l.logDate} 的日志`}
                   >
                     <span className="day-date">{l.logDate.slice(5)}</span>
                     <span>{l.weather || '—'}</span>
@@ -1176,7 +1217,20 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
                       {l.items.length > 0 ? `隐患 ${l.items.length}` : '无隐患'}
                       {l.signer ? ` · ${l.signer}` : ''}
                     </span>
-                  </button>
+                    {/* 删除：平时隐藏，鼠标滑到这行才出现（键盘 Tab 到也能看见） */}
+                    <button
+                      type="button"
+                      className="log-day-x"
+                      aria-label={`删除 ${l.logDate} 的日志`}
+                      title={`删除 ${l.logDate} 的日志`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPendingDelete({ id: l.id, logDate: l.logDate });
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -1184,24 +1238,24 @@ export default function SafetyLogTool({ projectId }: { projectId: string }) {
         </aside>
       </div>
 
-      {confirmDelete ? (
+      {pendingDelete ? (
         <Sheet
-          title="删除当天日志"
-          onClose={() => setConfirmDelete(false)}
+          title="删除安全日志"
+          onClose={() => setPendingDelete(null)}
           footer={
             <>
-              <Button variant="quiet" onClick={() => setConfirmDelete(false)}>
+              <Button variant="quiet" onClick={() => setPendingDelete(null)}>
                 取消
               </Button>
-              <Button variant="danger" onClick={remove}>
+              <Button variant="danger" onClick={() => void removeLog(pendingDelete)}>
                 确认删除
               </Button>
             </>
           }
         >
           <p style={{ lineHeight: 'var(--line-height-relaxed)' }}>
-            将删除 <strong>{date}</strong> 的安全日志（含隐患条目）。该操作不可撤销，导出过的 PDF
-            不受影响。
+            将删除 <strong>{pendingDelete.logDate}</strong> 的安全日志（含隐患条目）。该操作不可撤销，
+            导出过的 PDF 不受影响。
           </p>
         </Sheet>
       ) : null}
