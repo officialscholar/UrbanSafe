@@ -3,8 +3,8 @@
   "name": "有限空间",
   "group": "安全检查",
   "icon": "⊙",
-  "description": "有限空间识别台账：按类型登记名称、数量、位置与责任人，可导出 Word / PDF。",
-  "version": "1.0.0",
+  "description": "有限空间识别台账、应急物资台账与作业许可证：登记、填票、过程监护，可导出 Excel / Word / PDF。",
+  "version": "1.1.0",
   "entry": "main.js",
   "style": "style.css",
   "order": 29,
@@ -12,6 +12,8 @@
   "allow": [
     "saveBinaryExport",
     "savePdfExport",
-    "openExportsDir"
+    "openExportsDir",
+    "basicData",
+    "projectList"
   ]
 }

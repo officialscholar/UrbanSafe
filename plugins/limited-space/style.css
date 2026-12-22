@@ -944,3 +944,563 @@
     transform: none;
   }
 }
+
+/* ==================== 作业许可证 / 标准速查 ==================== */
+
+.ls-grow {
+  flex: 1 1 auto;
+}
+
+/* 票选择条：与工具条同规格（32px 高 / 13px 字） */
+.ls-permbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3, 12px);
+  padding: 8px 12px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg-primary);
+}
+
+.ls-permbar .ls-f {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.ls-permbar .ls-f > span {
+  white-space: nowrap;
+}
+
+.ls-permbar .ls-f select {
+  height: 32px;
+  min-width: 260px;
+  max-width: 420px;
+  padding: 0 8px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.ls-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium, 500);
+  background: var(--fill-tertiary);
+  color: var(--label-secondary);
+}
+
+.ls-badge.is-open {
+  background: var(--fill-quaternary, var(--fill-tertiary));
+  color: var(--system-blue);
+}
+
+.ls-badge.is-closed {
+  background: var(--fill-quaternary, var(--fill-tertiary));
+  color: var(--system-green, #248a3d);
+}
+
+.ls-badge.is-void {
+  background: var(--fill-quaternary, var(--fill-tertiary));
+  color: var(--system-red);
+}
+
+/* 分段卡片：一张票分六段，每段一块白底卡片 */
+.ls-perm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+
+.ls-pm-sec {
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg-primary);
+}
+
+.ls-pm-sec-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: 0.2px;
+}
+
+.ls-pm-sec-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--system-blue);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ls-pm-sec-b {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+/* 表单栅格：正文表单控件保持 44px（项目基线），字号 13px */
+.ls-grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ls-grid4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.ls-f {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ls-f > span {
+  font-size: 12px;
+  color: var(--label-secondary);
+}
+
+.ls-f.is-2 {
+  grid-column: span 2;
+}
+
+.ls-f.is-3 {
+  grid-column: span 3;
+}
+
+.ls-f input {
+  height: 44px;
+  width: 100%;
+  padding: 0 11px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.ls-f input::placeholder {
+  color: var(--label-tertiary, var(--label-secondary));
+}
+
+.ls-f input:focus {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -1px;
+}
+
+/* 危险因素：可点选的方框，选中的描蓝 */
+.ls-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ls-tog {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-primary);
+  color: var(--label-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color var(--duration-fast, 150ms) var(--ease-out, ease-out),
+    border-color var(--duration-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.ls-tog:hover {
+  color: var(--label-primary);
+}
+
+.ls-tog.is-on {
+  border-color: var(--system-blue);
+  color: var(--system-blue);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.ls-tog:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 1px;
+}
+
+.ls-haz-other {
+  height: 32px;
+  flex: 1 1 200px;
+  min-width: 160px;
+  padding: 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* 逐项确认：两列，勾选框不吃字宽 */
+.ls-chks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+}
+
+.ls-chks.is-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ls-chk {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--label-primary);
+  cursor: pointer;
+}
+
+.ls-chk input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--system-blue);
+}
+
+/* 表内小输入：单元格里满格铺开，44px 行高，不出边框（边框由表格给） */
+.ls-scroll {
+  overflow: auto;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm, 8px);
+}
+
+.ls-scroll.is-mon {
+  max-height: 560px;
+}
+
+.ls-mini {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.ls-mini th,
+.ls-mini td {
+  padding: 0;
+  border-bottom: 1px solid var(--separator);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.ls-mini thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 34px;
+  padding: 0 6px;
+  background: var(--bg-secondary);
+  color: var(--label-secondary);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold, 600);
+  white-space: nowrap;
+}
+
+.ls-mini tbody td {
+  height: 44px;
+}
+
+.ls-mini tr.is-std td {
+  background: var(--fill-quaternary, var(--bg-secondary));
+  color: var(--label-secondary);
+  font-size: 12px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.ls-mini td.is-lb {
+  padding: 0 8px;
+  background: var(--bg-secondary);
+  font-weight: var(--font-weight-semibold, 600);
+  white-space: nowrap;
+}
+
+.ls-mini td.c-no,
+.ls-mini th.c-no {
+  width: 44px;
+  color: var(--label-secondary);
+}
+
+.ls-in-c {
+  width: 100%;
+  height: 100%;
+  min-height: 42px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+}
+
+.ls-in-c:focus {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+/* 标准速查：纯阅读表，左对齐、行高跟着文字长 */
+.ls-mini.is-ref th {
+  height: 34px;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.ls-mini.is-ref td {
+  height: auto;
+  padding: 8px;
+  text-align: left;
+  line-height: 1.55;
+  vertical-align: top;
+}
+
+/* 审批：左边是岗位与依据，右边两格签字 */
+.ls-apprs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ls-appr {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm, 8px);
+}
+
+.ls-appr-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--label-secondary);
+}
+
+.ls-appr-role b {
+  font-size: 13px;
+  color: var(--label-primary);
+}
+
+.ls-appr-tag {
+  font-style: normal;
+  color: var(--system-blue);
+}
+
+.ls-appr-in {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ls-appr-in input {
+  height: 44px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.ls-appr-in input:focus {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -1px;
+}
+
+.ls-tip {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--label-secondary);
+}
+
+.ls-btn.is-danger {
+  color: var(--system-red);
+}
+
+.ls-empty.is-alt {
+  border: 1px dashed var(--separator);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg-primary);
+}
+
+@media (max-width: 980px) {
+  .ls-grid3,
+  .ls-grid4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ls-f.is-3 {
+    grid-column: span 2;
+  }
+  .ls-chks.is-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ls-appr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 带「从基础数据选」的字段：输入框右侧一个小三角 */
+.ls-f-pick {
+  position: relative;
+  display: flex;
+}
+
+.ls-f-pick input {
+  padding-right: 40px;
+}
+
+.ls-pickbtn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-secondary);
+  cursor: pointer;
+}
+
+.ls-pickbtn:hover {
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+}
+
+.ls-pickbtn:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 1px;
+}
+
+.ls-pickbtn svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* 人员/班组小面板：挂在 body 上，position: fixed 跟着按钮走 */
+.ls-ppick {
+  position: fixed;
+  z-index: 60;
+  max-height: 320px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg-elevated, var(--bg-primary));
+  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.14));
+}
+
+.ls-ppick button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ls-ppick button:hover {
+  background: var(--bg-tertiary);
+}
+
+.ls-ppick button b {
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.ls-ppick button span {
+  font-size: 12px;
+  color: var(--label-secondary);
+}
+
+.ls-ppick-empty {
+  margin: 0;
+  padding: 12px;
+  font-size: 12px;
+  color: var(--label-secondary);
+}
+
+/* hidden 属性要真的藏起来（.ls-btn 自带 display:flex 会把它顶回来） */
+.ls-btn[hidden],
+.ls-chip[hidden] {
+  display: none !important;
+}
+
+/* 表内输入框：淡描边 + 悬停加深，空着也看得出哪里能填 */
+.ls-in-c {
+  border: 1px solid var(--separator);
+  border-radius: 4px;
+  margin: 4px;
+  min-height: 34px;
+  height: calc(100% - 8px);
+  width: calc(100% - 8px);
+}
+
+.ls-in-c:hover {
+  border-color: var(--label-tertiary, var(--separator));
+}
+
+.ls-in-c:focus {
+  border-color: var(--system-blue);
+  outline: 2px solid var(--system-blue);
+  outline-offset: -2px;
+}

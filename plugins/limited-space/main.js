@@ -34,6 +34,8 @@
   var CFG = 'config';
   var SUPPLY = 'supply';
   var IDENT_PREFIX = 'ident/';
+  /* 作业许可证：同样按工程分键，一个工程一套票 */
+  var PERMIT_PREFIX = 'permit/';
   var OUT_CATEGORY = '有限空间';
 
   /* ---------------- 类型清单 ---------------- */
@@ -138,6 +140,14 @@
         { k: 'note', label: '备注', w: 1800, ph: '选填' },
       ],
     },
+  ];
+
+  /* 四个页签：两个台账走通用表格引擎，许可证与标准速查走各自的渲染 */
+  var VIEWS = [
+    { key: 'ident', name: '识别台账', kind: 'ledger' },
+    { key: 'supply', name: '应急物资台账', kind: 'ledger' },
+    { key: 'permit', name: '作业许可证', kind: 'permit' },
+    { key: 'refs', name: '标准速查', kind: 'refs' },
   ];
 
   /* ---------------- 小工具 ---------------- */
@@ -274,6 +284,769 @@
       s += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
     }
     return btoa(s);
+  }
+
+  /* ---------------- 参考表（随许可证一起出 5 张表里的后 3 张，只读） ----------------
+   * 内容一字不改地来自《有限空间作业许可证》模板（GB 46768—2025 / 建办质〔2025〕45 号 /
+   * 川府令第 366 号），是规范条文的速查页；要改先改出处，不要在这里顺手润色。
+   */
+  var REF_TABLES = [
+    {
+      key: 'params',
+      name: '参数速查',
+      title: '有限空间作业关键参数速查（标准值／参考区间）',
+      widths: [10, 22, 40, 40],
+      head: ['类别', '参数', '标准值／参考区间', '依据（条款）'],
+      rows: [
+        ['气体', '氧含量合格范围', '19.5% VOL ～ 23.5% VOL', 'GB 46768—2025 3.9（1）；报警值 2.5（2）c'],
+        ['气体', '可燃性气体', '≤ 爆炸下限（LEL）的 10%', 'GB 46768—2025 3.9（1）'],
+        ['气体', '硫化氢', '7 ppm（10 mg/m³）', 'GB 46768—2025 附录 C；指南 表 2'],
+        ['气体', '一氧化碳', '25 ppm（30 mg/m³）', 'GB 46768—2025 附录 C；指南 表 2'],
+        ['气体', '氨／苯', '氨 42 ppm（30 mg/m³）；苯 1.8 ppm（6 mg/m³）', 'GB 46768—2025 附录 C（指南表 2 苯为 3 ppm，按附录 C 从严）'],
+        ['气体', '必测项目', '至少 O₂、可燃气、H₂S、CO；其他按可能存在的气体增测', 'GB 46768—2025 3.8（2）；川府令第 366 号 第二十三条'],
+        ['检测', '检测点（竖向）', '≥3 点；上下点距顶底 ≤1 m；点间距 ≤8 m；竖向 <2 m 设 2 点', 'GB 46768—2025 3.8（6）；指南 4.6（7）'],
+        ['检测', '检测点（横向）', '≥2 点；近端 ≥0.5 m、远端 ≥2 m；横向 <2 m 取最远处', 'GB 46768—2025 3.8（6）；指南 4.6（7）'],
+        ['检测', '仪器响应与停留', '停留 ≥60 s；泵吸管 ≤15 m、采气 ≤30 s', '指南 4.6（3）、3.4（3）'],
+        ['检测', '过程记录频次', '每 15 min 记录 1 个瞬时值（指南另定监护人 30 min，取严）', 'GB 46768—2025 4.2（3）；指南 4.6（8）'],
+        ['检测', '报警仪校准／检验', '校准 ≤1 年；定期检验 ≤3 年', '指南 3.4（6）；GB 46768—2025 2.5（2）d'],
+        ['通风', '作业前通风', '保持空气流通 ≥30 min', '指南 4.5（1）'],
+        ['通风', '通风量与漏风', '新风量 ≥30 m³/(h·人)；换气 ≥12 次/h；外部漏风率 ≤5%', '指南 3.3（2）（3）'],
+        ['通风', '通风方式', '1 个出入口：风管置底部送风；≥2 个：近送远排；禁用纯氧', 'GB 46768—2025 3.10；指南 4.5（5）'],
+        ['作业', '作业票有效期', '当班作业结束，最长 ≤12 h；五种变化情形重新办票', '指南 4.3（5）'],
+        ['作业', '单人连续作业', '≤2 h，轮换作业', '指南 4.7（6）'],
+        ['作业', '空间内同时作业人数', '≤2 人；超过须在施工方案中明确并加强措施', '指南 4.7（3）'],
+        ['作业', '中断后再进入', '中断 >30 min：重新通风 + 气体检测合格', '指南 4.7（7）；川府令第 366 号 第二十五条'],
+        ['作业', '积水', '水位 >0.3 m 先抽水；有淤泥先清淤', '指南 4.4（7）'],
+        ['用电', '照明电压', '≤36 V；金属结构 ≤24 V；积水结露潮湿 ≤12 V', 'GB 46768—2025 2.5（2）g；指南 3.5（3）'],
+        ['用电', '手持电动工具', 'Ⅲ类工具；漏电保护 ≤30 mA／0.1 s；潮湿腐蚀场所 ≤15 mA／0.1 s', '指南 3.5（2）'],
+        ['人员', '专项培训', '每年至少 1 次；持续作业每季度轮训；考核合格上岗', 'GB 46768—2025 2.4（3）；指南 4.2（4）'],
+        ['人员', '应急演练', '专项预案每年 ≥1 次；现场处置方案每半年 ≥1 次', 'GB 46768—2025 2.6（2）；指南 5.2（3）'],
+        ['人员', '呼吸器气瓶检验', '每 3 年检验 1 次，合格后使用', '指南 5.1（3）'],
+        ['救援', '救援撤离与轮换', '气瓶压力 <（5.5±0.5）MPa 或报警即撤离；救援 >30 min 轮换', '指南 5.3（7）'],
+        ['管理', '作业票份数与保存', '一式两份：班组公示、施工单位保存 ≥1 年', '指南 4.3（3）'],
+        ['管理', '事故报告', '接报后 1 h 内报属地应急管理部门及有关部门', '指南 5.3（2）'],
+      ],
+    },
+    {
+      key: 'roles',
+      name: '人员与时效',
+      title: '有限空间作业角色、职责与时效',
+      widths: [20, 38, 22, 24, 34],
+      head: ['角色', '关键职责', '资格／标识', '时效节点', '依据（条款）'],
+      rows: [
+        ['作业班组现场负责人（申请人）', '申请作业票；组织安全交底并签字；进入前确认条件', '专项培训考核合格', '作业前；交底、进入时签字', '指南 4.3（3）；GB 46768—2025 3.3'],
+        ['施工单位现场管理人员（核准人）', '核准备案作业票；核查隔离、通风、检测、装备；完工确认签字', '专项培训考核合格', '作业前核准；作业后完工签字', '指南 4.3（3）（6）'],
+        ['作业审批人', '审批作业审批表；确认风险与控制措施', '每年 ≥1 次专题培训', '作业前', 'GB 46768—2025 3.2（1）、2.4（3）'],
+        ['单位主要负责人／书面委托人', '对 H₂S、CO、CO₂ 等中毒窒息风险作业审批；委托审批责任仍由主要负责人承担', '书面委托并归档', '作业前', '川府令第 366 号 第二十二条'],
+        ['发包单位作业审批人', '审批发包作业；统一协调管理并开展现场安全检查', '专题培训', '作业前及作业期间', 'GB 46768—2025 3.2（1）、2.7（3）'],
+        ['作业负责人', '同意作业；安全交底；进入确认；完工验收', '培训合格', '作业前至验收', 'GB 46768—2025 3.2、3.3、4.1、5.1'],
+        ['监护人', '全程监护、防止误入、异常时下令撤离；不得离开现场、不得进入空间参与作业', '铭牌／袖标等可视化标识', '全程；每 15 min 记录（取严）', 'GB 46768—2025 4.3；指南 4.8；川府令 第二十五条'],
+        ['作业人', '正确佩戴防护用品、关注检测数据、保持通讯；异常立即撤离；违章指挥时有权拒绝', '培训合格，持标识上岗', '单人连续 ≤2 h', 'GB 46768—2025 4.2；指南 4.7；川府令 第二十七条'],
+        ['检测人', '上风侧泵吸式检测；按点位布点；如实记录并签字', '经培训，会使用检测仪', '作业前及每次再进入', 'GB 46768—2025 3.8（5）（7）'],
+        ['监督人员', '核查作业票、培训标识、装备与措施；不符合条件严禁作业', '专职安全生产管理人员', '作业期间巡查', '指南 4.9'],
+        ['应急救援人员', '按预案救援；做好危害控制与自身防护；严禁盲目施救', '经培训并熟练使用装备', '事故时；气瓶 <5.5 MPa 撤离', 'GB 46768—2025 4.2（8）；指南 5.3；川府令 第二十八条'],
+      ],
+    },
+    {
+      key: 'approve',
+      name: '审批岗位对照',
+      title: '有限空间作业票 五类签批岗位对照（房屋市政工程）',
+      widths: [12, 32, 32, 30, 34],
+      head: ['环节', '规范要求的角色与原文口径', '房屋市政工程对应岗位', '岗位依据（条款）', '说明／易错点'],
+      rows: [
+        ['① 申请', '作业班组现场负责人提出申请（指南 4.3(3)）；作业前填写审批表（GB 3.2(1)）', '施工班组长／劳务班组带班人；专业分包作业时为分包单位现场负责人', '建办质〔2025〕45号 指南 4.3(3)；GB 46768—2025 3.2(1)', '项目管理人员可代填，但须班组长本人签字；劳务班组无安全管理人员的，由分包现场负责人签'],
+        ['② 现场确认', '监护人全程监护，不得离开现场、不得进入空间参与作业（GB 4.3；指南 4.8）；气体检测上风侧泵吸式实施并签字（GB 3.8(5)(7)）', '监护人＝经培训、佩戴可视化标识的专职监护人（班组指定）；检测人＝项目专职安全生产管理人员或经培训的检测人员', 'GB 46768—2025 3.8(5)(7)、4.3；指南 4.6(3)、4.8；住建部令第17号 第二十条', '监护人不得兼作业；检测人须会用泵吸式仪器，仪器校准 ≤1 年、检验 ≤3 年'],
+        ['③ 核准', '作业票由施工单位现场管理人员核准确认，作业结束由其完工确认签字（指南 4.3(3)(6)）', '项目专职安全生产管理人员（项目安全员）；设项目安全总监的由安全总监核准', '指南 4.3(3)(6)；住建部令第17号 第二十条、第二十二条；建质规〔2025〕3号 第二十五条', '施工员、专业工长参与现场核查但不替代安全员签字；多安全员按作业区域分工签，不代签'],
+        ['④ 审批', '应经作业负责人同意和作业审批人审批；H₂S、CO、CO₂ 风险由主要负责人或其书面委托人审批，委托不免责（GB 3.2(1)；川令第二十二条）', '项目负责人（项目经理）；经企业法定代表人书面授权，可由项目安全总监或项目技术负责人担任；触及 H₂S／CO／CO₂ 时上报施工企业主要负责人（董事长／总经理／分管安全副总）或其书面委托人', 'GB 46768—2025 3.2(1)；川府令第366号 第二十二条；住建部令第17号 第十七、十八条；建质规〔2025〕3号 第二条', '审批权不得下放给安全员或班组长；书面委托随票归档；项目经理不得同时兼监护人、检测人'],
+        ['⑤ 发包审批', '涉及发包作业的，还应经发包单位作业审批人审批（GB 3.2(1)）', '建设单位项目负责人（甲方项目负责人／工程部经理）；代建、EPC 模式为代建单位项目负责人；专业发包时为发包方（总包）项目负责人', 'GB 46768—2025 3.2(1)；川府令第366号 第二十二条；旁证：四川省危大工程实施细则 第十三条', '缺发包审批即属“未批作业”；监理单位不是审批主体，只按指南 4.9 监督核查'],
+      ],
+      notes: [
+        '边界一：监理不是审批主体。总监理工程师只按危大规定审查方案、巡视检查、必要时要求停工；指南 4.9 把监理定位为“监督人员”，核查作业票、培训标识与防护措施，不符合条件严禁作业，不在作业票上签字。',
+        '边界二：H₂S／CO／CO₂ 风险须升级审批。不是项目经理签完即可，按川府令第366号 第二十二条须由生产经营单位主要负责人或其书面委托人审批；书面委托不免除主要负责人责任，委托书应随票归档。',
+        '边界三：审批权不可下放、不可一人一条线签到底。安全员、施工员、班组长不得代行“作业审批人”职责；项目经理可兼核准人，但不得同时任监护人、检测人；签批顺序为 申请 → 现场确认 → 核准 → 审批 →（发包时）发包审批 → 完工确认。',
+      ],
+    },
+  ];
+
+  /* ---------------- 真 .xlsx（多 sheet + 合并单元格 + 细边框） ----------------
+   * 不引第三方库：xlsx 本质是个 zip 里放几段 XML，store-only 压缩已经给 Word 写过了。
+   * 约定 sheet = { name, cols:[{w}], rows:[{ h, cells:[{ t, s, span }] }] }，
+   * s 是 cellXfs 序号（0 默认 / 1 边框居中 / 2 边框加粗居中 / 3 边框左对齐 / 4 大标题）。
+   */
+  function xlColName(i) {
+    var s = '';
+    var n = i + 1;
+    while (n > 0) {
+      var m = (n - 1) % 26;
+      s = String.fromCharCode(65 + m) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  }
+
+  var XL_STYLES =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="4">' +
+    '<font><sz val="10"/><name val="宋体"/><charset val="134"/></font>' +
+    '<font><b/><sz val="10"/><name val="宋体"/><charset val="134"/></font>' +
+    '<font><b/><sz val="16"/><name val="黑体"/><charset val="134"/></font>' +
+    '<font><sz val="9"/><name val="宋体"/><charset val="134"/></font>' +
+    '</fonts>' +
+    '<fills count="3"><fill><patternFill patternType="none"/></fill>' +
+    '<fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F7"/><bgColor indexed="64"/></patternFill></fill>' +
+    '</fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' +
+    '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right>' +
+    '<top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>' +
+    '</borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="6">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyAlignment="1">' +
+    '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
+    '<alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="left" vertical="top" wrapText="1"/></xf>' +
+    '</cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="常规" xfId="0" builtinId="0"/></cellStyles>' +
+    '</styleSheet>';
+
+  function xlSheetXml(sh) {
+    var merges = [];
+    var body = '';
+    (sh.rows || []).forEach(function (r, ri) {
+      var rowNo = ri + 1;
+      var ci = 0;
+      var cells = '';
+      (r.cells || []).forEach(function (c) {
+        var ref = xlColName(ci) + rowNo;
+        var span = c.span || 1;
+        if (span > 1) merges.push(ref + ':' + xlColName(ci + span - 1) + rowNo);
+        var st = c.s == null ? 1 : c.s;
+        cells +=
+          '<c r="' + ref + '" s="' + st + '" t="inlineStr"><is><t xml:space="preserve">' +
+          xesc(c.t == null ? '' : c.t) +
+          '</t></is></c>';
+        ci += span;
+      });
+      body +=
+        '<row r="' + rowNo + '"' + (r.h ? ' ht="' + r.h + '" customHeight="1"' : '') + '>' + cells + '</row>';
+    });
+    var cols = '';
+    if (sh.cols && sh.cols.length) {
+      cols =
+        '<cols>' +
+        sh.cols
+          .map(function (c, i) {
+            return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + c.w + '" customWidth="1"/>';
+          })
+          .join('') +
+        '</cols>';
+    }
+    var mc = merges.length
+      ? '<mergeCells count="' + merges.length + '">' +
+        merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') +
+        '</mergeCells>'
+      : '';
+    return (
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+      '<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>' +
+      '<sheetFormatPr defaultRowHeight="16.5"/>' +
+      cols +
+      '<sheetData>' + body + '</sheetData>' +
+      mc +
+      '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
+      '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>' +
+      '</worksheet>'
+    );
+  }
+
+  /** sheets → xlsx 字节（store-only zip，和 .docx 同一套 zip 写入器） */
+  function buildXlsx(sheets) {
+    var n = sheets.length;
+    var ct =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      sheets
+        .map(function (s, i) {
+          return (
+            '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ' +
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+          );
+        })
+        .join('') +
+      '</Types>';
+    var rootRels =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>';
+    var wb =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      sheets
+        .map(function (s, i) {
+          return '<sheet name="' + xesc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>';
+        })
+        .join('') +
+      '</sheets></workbook>';
+    var wbRels =
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      sheets
+        .map(function (s, i) {
+          return (
+            '<Relationship Id="rId' + (i + 1) + '" ' +
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" ' +
+            'Target="worksheets/sheet' + (i + 1) + '.xml"/>'
+          );
+        })
+        .join('') +
+      '<Relationship Id="rId' + (n + 1) + '" ' +
+      'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '</Relationships>';
+    var files = [
+      { name: '[Content_Types].xml', data: ct },
+      { name: '_rels/.rels', data: rootRels },
+      { name: 'xl/workbook.xml', data: wb },
+      { name: 'xl/_rels/workbook.xml.rels', data: wbRels },
+      { name: 'xl/styles.xml', data: XL_STYLES },
+    ];
+    sheets.forEach(function (s, i) {
+      files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: xlSheetXml(s) });
+    });
+    return zipStore(files);
+  }
+
+  /* ---------------- 作业许可证：一张票的排版（Excel / Word / PDF 共用一份） ----------------
+   * 三处导出都吃同一份 `sheet = { name, cols, rows:[{h, cells:[{t,span,s}]}] }`：
+   *   cols 是相对宽度（Excel 直接当字符宽、Word 按 CONTENT_W 分、PDF 转百分比）；
+   *   s 只有 6 种语义：title / sec / h / lbl / v / k。
+   * 排版按《有限空间作业许可证.xlsx》原样复刻（合并关系照抄，别顺手改行）。
+   */
+  var PM_HAZ = ['缺氧', '有毒有害气体', '可燃气体／粉尘', '淹溺', '坍塌', '其他'];
+
+  var PM_CHK = [
+    '隔离封堵、上锁挂牌',
+    '清空、清洗或置换',
+    '出入口开启（上风侧、防爆）',
+    '准入检测四项全部达标',
+    '检测点数量与位置达标',
+    '扩散式报警仪随身、常开',
+    '应急装备：正压呼吸器／三脚架／速差器／应急灯',
+    '作业前通风 ≥30 min',
+    '全程机械通风（近送远排）',
+    '照明 ≤36 V／金属 24 V／潮湿 12 V',
+    'Ⅲ类电动工具，漏保 ≤30 mA',
+    '个体防护：帽、安全带、绳、呼吸器',
+    '对讲机等通讯畅通',
+    '安全交底 + 培训合格标识',
+  ];
+
+  var PM_APPR = [
+    { k: 'app1', name: '① 申请', role: '施工班组长（劳务带班）；分包作业为分包单位现场负责人', tag: '□ 同意申请' },
+    { k: 'app2', name: '② 现场确认', role: '专职监护人；检测人为项目安全员或经培训检测人员', tag: '□ 已逐项核查' },
+    { k: 'app3', name: '③ 核准', role: '项目专职安全员（或项目安全总监）', tag: '□ 已核验' },
+    {
+      k: 'app4',
+      name: '④ 审批',
+      role: '项目经理（项目负责人）；H₂S／CO／CO₂ 风险 → 企业主要负责人或书面委托人',
+      tag: '□ 主要负责人／□ 书面委托',
+    },
+    { k: 'app5', name: '⑤ 发包审批', role: '建设单位项目负责人（代建／EPC 为代建单位项目负责人）', tag: '（涉及发包时）' },
+  ];
+
+  var PM_GAS_ROWS = 2;
+  var PM_MON_ROWS = 24;
+
+  function c(t, span, s) {
+    return { t: t == null ? '' : String(t), span: span || 1, s: s || 'v' };
+  }
+
+  /** 一张空白许可证（新开票直接拿它） */
+  function blankPermit(no) {
+    var gas = [];
+    for (var g = 0; g < PM_GAS_ROWS; g += 1) gas.push({ o2: '', lel: '', h2s: '', co: '', other: '', ok: '' });
+    var mon = [];
+    for (var m = 0; m < PM_MON_ROWS; m += 1) {
+      mon.push({ t: '', o2: '', lel: '', h2s: '', co: '', vent: '', cnt: '', ab: '', sig: '' });
+    }
+    var appr = {};
+    PM_APPR.forEach(function (a) {
+      appr[a.k] = { who: '', at: '', tag: '' };
+    });
+    return {
+      id: uid(),
+      no: no || '',
+      project: '',
+      unit: '',
+      part: '',
+      space: '',
+      work: '',
+      hazards: [],
+      hazardOther: '',
+      persons: '2',
+      crew: '',
+      leader: '',
+      leaderPhone: '',
+      guard: '',
+      guardPhone: '',
+      timeFrom: '',
+      timeTo: '',
+      gas: { rows: gas, time: '', meter: '', tester: '' },
+      chk: PM_CHK.map(function () {
+        return false;
+      }),
+      appr: appr,
+      mon: mon,
+      closeDone: [],
+      closeNote: '',
+      cancelNote: '',
+      cancelBy: '',
+      cancelApprove: '',
+    };
+  }
+
+  /** 缺字段的老数据补全（读库时过一遍，界面上就不必到处判空） */
+  function normPermit(raw) {
+    var base = blankPermit();
+    if (!raw || typeof raw !== 'object') return base;
+    var out = base;
+    Object.keys(base).forEach(function (k) {
+      if (raw[k] !== undefined && raw[k] !== null) out[k] = raw[k];
+    });
+    out.id = raw.id || base.id;
+    /* 行数变了（以后加一项措施）也要对齐，别让老票少一列 */
+    out.chk = PM_CHK.map(function (_, i) {
+      return !!(raw.chk && raw.chk[i]);
+    });
+    out.gas = {
+      rows: (raw.gas && raw.gas.rows ? raw.gas.rows : base.gas.rows).slice(0, PM_GAS_ROWS).map(function (r) {
+        return { o2: r.o2 || '', lel: r.lel || '', h2s: r.h2s || '', co: r.co || '', other: r.other || '', ok: r.ok || '' };
+      }),
+      time: (raw.gas && raw.gas.time) || '',
+      meter: (raw.gas && raw.gas.meter) || '',
+      tester: (raw.gas && raw.gas.tester) || '',
+    };
+    while (out.gas.rows.length < PM_GAS_ROWS) out.gas.rows.push({ o2: '', lel: '', h2s: '', co: '', other: '', ok: '' });
+    out.mon = (raw.mon || []).slice(0, PM_MON_ROWS).map(function (r) {
+      return {
+        t: r.t || '',
+        o2: r.o2 || '',
+        lel: r.lel || '',
+        h2s: r.h2s || '',
+        co: r.co || '',
+        vent: r.vent || '',
+        cnt: r.cnt || '',
+        ab: r.ab || '',
+        sig: r.sig || '',
+      };
+    });
+    while (out.mon.length < PM_MON_ROWS) {
+      out.mon.push({ t: '', o2: '', lel: '', h2s: '', co: '', vent: '', cnt: '', ab: '', sig: '' });
+    }
+    out.appr = {};
+    PM_APPR.forEach(function (a) {
+      var s = (raw.appr && raw.appr[a.k]) || {};
+      out.appr[a.k] = { who: s.who || '', at: s.at || '', tag: s.tag || '' };
+    });
+    out.hazards = Array.isArray(raw.hazards) ? raw.hazards.slice() : [];
+    out.closeDone = Array.isArray(raw.closeDone) ? raw.closeDone.slice() : [];
+    return out;
+  }
+
+  function pmHazText(p) {
+    if (!p.hazards.length && !p.hazardOther) return '□ 缺氧　□ 有毒有害气体　□ 可燃气体／粉尘　□ 淹溺　□ 坍塌　□ 其他：________';
+    return PM_HAZ.map(function (h) {
+      if (h === '其他') {
+        return (p.hazards.indexOf('其他') >= 0 ? '☑' : '□') + ' 其他：' + (p.hazardOther || '________');
+      }
+      return (p.hazards.indexOf(h) >= 0 ? '☑' : '□') + ' ' + h;
+    }).join('　');
+  }
+
+  function pmCnTime(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(v || ''));
+    return m ? m[1] + ' 年 ' + m[2] + ' 月 ' + m[3] + ' 日 ' + m[4] + ' 时 ' + m[5] + ' 分' : String(v || '');
+  }
+
+  function pmTimeText(p) {
+    if (!p.timeFrom && !p.timeTo) return '自 ____ 年 __ 月 __ 日 __ 时 __ 分　至 ____ 年 __ 月 __ 日 __ 时 __ 分（当班作业结束）';
+    return '自 ' + pmCnTime(p.timeFrom) + '　至 ' + pmCnTime(p.timeTo) + '（当班作业结束）';
+  }
+
+  /** 许可证那张表（7 列） */
+  function pmPermitSheet(p, info) {
+    var cols = [
+      { w: 15.7 },
+      { w: 13.7 },
+      { w: 10 },
+      { w: 12 },
+      { w: 12 },
+      { w: 10 },
+      { w: 13 },
+    ];
+    var rows = [];
+    rows.push({ h: 34, cells: [c('有限空间作业许可证', 7, 'title')] });
+    rows.push({
+      cells: [
+        c(
+          '编号：' + (p.no || '________') +
+            '　　（一式两份：班组现场公示 / 施工单位保存 ≥1 年）　　GB 46768—2025｜建办质〔2025〕45 号｜川府令第 366 号',
+          7,
+          'k',
+        ),
+      ],
+    });
+    rows.push({ cells: [c('一、作业基本信息', 7, 'sec')] });
+    rows.push({ cells: [c('项目名称', 1, 'lbl'), c(p.project || info.project, 3), c('作业单位', 1, 'lbl'), c(p.unit || info.company, 2)] });
+    rows.push({ cells: [c('作业部位', 1, 'lbl'), c(p.part, 3), c('有限空间名称', 1, 'lbl'), c(p.space, 2)] });
+    rows.push({ cells: [c('作业内容', 1, 'lbl'), c(p.work, 6)] });
+    rows.push({ cells: [c('危险因素', 1, 'lbl'), c(pmHazText(p), 6)] });
+    rows.push({ cells: [c('作业人数（≤2 人）', 1, 'lbl'), c(p.persons, 3), c('作业班组', 1, 'lbl'), c(p.crew, 2)] });
+    rows.push({ cells: [c('作业负责人', 1, 'lbl'), c(p.leader, 3), c('联系电话', 1, 'lbl'), c(p.leaderPhone, 2)] });
+    rows.push({ cells: [c('监护人', 1, 'lbl'), c(p.guard, 3), c('联系电话', 1, 'lbl'), c(p.guardPhone, 2)] });
+    rows.push({ cells: [c('二、作业时间与有效期', 7, 'sec')] });
+    rows.push({ cells: [c('作业时间', 1, 'lbl'), c(pmTimeText(p), 6)] });
+    rows.push({
+      cells: [
+        c('有效期', 1, 'lbl'),
+        c(
+          '≤12 h。① 超出审批时间　② 部位或范围扩大　③ 作业或监护人员变化　④ 作业内容或工艺变化　⑤ 环境条件较大变化 → 重新办票',
+          6,
+        ),
+      ],
+    });
+    rows.push({
+      cells: [c('作业节奏', 1, 'lbl'), c('单人连续作业 ≤2 h（轮换）；中断 >30 min 再进入，须重新通风并检测合格', 6)],
+    });
+    rows.push({ cells: [c('三、气体检测（准入检测：上风侧泵吸式；必测 O₂、可燃气、H₂S、CO）', 7, 'sec')] });
+    rows.push({
+      cells: [
+        c('检测项目', 1, 'h'),
+        c('氧含量', 1, 'h'),
+        c('可燃气体', 1, 'h'),
+        c('硫化氢', 1, 'h'),
+        c('一氧化碳', 1, 'h'),
+        c('其他气体', 1, 'h'),
+        c('单项判定', 1, 'h'),
+      ],
+    });
+    rows.push({
+      cells: [
+        c('标准值', 1, 'lbl'),
+        c('19.5%～23.5%'),
+        c('≤10% LEL'),
+        c('≤7 ppm'),
+        c('≤25 ppm'),
+        c('按 GBZ 2.1'),
+        c('达标／超标'),
+      ],
+    });
+    p.gas.rows.forEach(function (g, i) {
+      rows.push({
+        cells: [
+          c('实测 ' + (i + 1), 1, 'lbl'),
+          c(g.o2),
+          c(g.lel),
+          c(g.h2s),
+          c(g.co),
+          c(g.other),
+          c(g.ok),
+        ],
+      });
+    });
+    rows.push({
+      cells: [
+        c('检测记录', 1, 'lbl'),
+        c(
+          '时间 ' + (p.gas.time || '______') + '　仪器编号 ' + (p.gas.meter || '______') + '　检测人签字 ' +
+            (p.gas.tester || '______') +
+            '　（竖向 ≥3 点：上下距顶底 ≤1 m、点距 ≤8 m，竖向 <2 m 设 2 点；横向 ≥2 点：近端 ≥0.5 m、远端 ≥2 m）',
+          6,
+        ),
+      ],
+    });
+    rows.push({ cells: [c('四、安全措施确认（逐项确认，缺一项不得作业）', 7, 'sec')] });
+    for (var i = 0; i < PM_CHK.length; i += 2) {
+      rows.push({
+        cells: [
+          c((p.chk[i] ? '☑ ' : '□ ') + (i + 1) + ' ' + PM_CHK[i], 4),
+          c((p.chk[i + 1] ? '☑ ' : '□ ') + (i + 2) + ' ' + PM_CHK[i + 1], 3),
+        ],
+      });
+    }
+    rows.push({ cells: [c('五、审批（签字即确认责任；五类签批岗位对应见表「审批岗位对照」）', 7, 'sec')] });
+    PM_APPR.forEach(function (a) {
+      var v = p.appr[a.k] || {};
+      rows.push({
+        cells: [
+          c(a.name, 1, 'lbl'),
+          c(a.role, 2),
+          c('签字：' + (v.who || '________') + '　时间：' + (v.at || '________'), 2),
+          c(v.tag || a.tag, 2),
+        ],
+      });
+    });
+    rows.push({ cells: [c('六、过程记录与关闭', 7, 'sec')] });
+    rows.push({
+      cells: [
+        c('过程监护', 1, 'lbl'),
+        c('每 15 min 记录 1 次（见「过程监护记录」表）；报警、身体不适、装备失效 → 立即撤离并终止作业', 6),
+      ],
+    });
+    rows.push({
+      cells: [
+        c('完工确认', 1, 'lbl'),
+        c(
+          '人员与工器具全部撤出 ' + (p.closeDone.indexOf('1') >= 0 ? '☑' : '□') +
+            '　出入口已关闭 ' + (p.closeDone.indexOf('2') >= 0 ? '☑' : '□') +
+            '　隔离已解除 ' + (p.closeDone.indexOf('3') >= 0 ? '☑' : '□') +
+            '　签字：' + (p.closeNote || '______'),
+          6,
+        ),
+      ],
+    });
+    rows.push({
+      cells: [
+        c('取消／作废', 1, 'lbl'),
+        c(
+          '原因 ' + (p.cancelNote || '____________') + '　申请人：' + (p.cancelBy || '________') +
+            '　批准人：' + (p.cancelApprove || '________'),
+          6,
+        ),
+      ],
+    });
+    rows.push({
+      cells: [
+        c(
+          '说明：本票一式两份，作业班组现场公示、施工单位保存 ≥1 年；悬挂于作业区醒目位置；A4 打印；与动火等作业同时进行时另办相应审批。',
+          7,
+          'k',
+        ),
+      ],
+    });
+    return { name: '作业许可证', cols: cols, rows: rows };
+  }
+
+  /** 过程监护记录那张表（10 列、24 行） */
+  function pmMonSheet(p) {
+    var cols = [
+      { w: 5 }, { w: 11 }, { w: 10 }, { w: 13 }, { w: 10 },
+      { w: 10 }, { w: 8 }, { w: 9 }, { w: 26 }, { w: 12 },
+    ];
+    var rows = [];
+    rows.push({ h: 30, cells: [c('有限空间作业过程监护记录', 10, 'title')] });
+    rows.push({
+      cells: [
+        c(
+          '作业票编号：' + (p.no || '__________') + '　有限空间名称：' + (p.space || '__________') +
+            '　日期：' + (p.timeFrom || '____ 年 __ 月 __ 日').slice(0, 10) + '　作业人数：' +
+            (p.persons || '____') + '（≤2 人）　监护人：' + (p.guard || '__________'),
+          10,
+          'k',
+        ),
+      ],
+    });
+    rows.push({
+      cells: [
+        c('序号', 1, 'h'), c('时间', 1, 'h'), c('O₂ (%)', 1, 'h'), c('可燃气 (%LEL)', 1, 'h'),
+        c('H₂S (ppm)', 1, 'h'), c('CO (ppm)', 1, 'h'), c('通风', 1, 'h'), c('人数', 1, 'h'),
+        c('异常情况及处置', 1, 'h'), c('监护人签字', 1, 'h'),
+      ],
+    });
+    rows.push({
+      cells: [
+        c('标准', 1, 'lbl'), c('每 15 min'), c('19.5～23.5'), c('≤10'), c('≤7'), c('≤25'),
+        c('全程'), c('≤2'), c('—'), c('—'),
+      ],
+    });
+    p.mon.forEach(function (m, i) {
+      rows.push({
+        cells: [
+          c(String(i + 1), 1, 'c'), c(m.t, 1, 'c'), c(m.o2, 1, 'c'), c(m.lel, 1, 'c'), c(m.h2s, 1, 'c'),
+          c(m.co, 1, 'c'), c(m.vent, 1, 'c'), c(m.cnt, 1, 'c'), c(m.ab, 1, 'v'), c(m.sig, 1, 'c'),
+        ],
+      });
+    });
+    rows.push({
+      cells: [
+        c(
+          '说明：① 本页 24 条＝6 h，作业票最长 12 h，需 2 页；② 浓度接近或超过报警值时，立即加强通风、加密检测；' +
+            '③ 中断 >30 min 再进入，须重新通风、检测并在本表记录；④ 报警或身体不适，立即撤离并终止作业。',
+          10,
+          'k',
+        ),
+      ],
+    });
+    return { name: '过程监护记录', cols: cols, rows: rows };
+  }
+
+  /** 三张参考表 → 同一份 sheet 结构 */
+  function pmRefSheet(t) {
+    var n = t.head.length;
+    var rows = [];
+    rows.push({ h: 30, cells: [c(t.title, n, 'title')] });
+    rows.push({ cells: t.head.map(function (h) { return c(h, 1, 'h'); }) });
+    t.rows.forEach(function (r) {
+      rows.push({ cells: r.map(function (v) { return c(v, 1, 'v'); }) });
+    });
+    (t.notes || []).forEach(function (x) {
+      rows.push({ cells: [c(x, n, 'k')] });
+    });
+    return {
+      name: t.name,
+      cols: t.widths.map(function (w) { return { w: w }; }),
+      rows: rows,
+    };
+  }
+
+  /** 一张票的全套 5 张表 */
+  function pmSheets(p, info) {
+    var out = [pmPermitSheet(p, info), pmMonSheet(p)];
+    REF_TABLES.forEach(function (t) {
+      out.push(pmRefSheet(t));
+    });
+    return out;
+  }
+
+  /* --- Excel：sheet → xlsx 表格 --- */
+
+  var XL_S = { title: 4, sec: 2, h: 2, lbl: 2, v: 1, c: 1, k: 5 };
+
+  function pmXlSheets(sheets) {
+    return sheets.map(function (s) {
+      return {
+        name: s.name,
+        cols: s.cols,
+        rows: s.rows.map(function (r) {
+          return {
+            h: r.h,
+            cells: r.cells.map(function (x) {
+              return { t: x.t, span: x.span, s: XL_S[x.s] == null ? 1 : XL_S[x.s] };
+            }),
+          };
+        }),
+      };
+    });
+  }
+
+  /* --- Word：sheet → docx 表格 --- */
+
+  var WD_S = {
+    title: { b: true, sz: 32, cn: '黑体', align: 'center' },
+    sec: { b: true, sz: 22, cn: '黑体', align: 'center' },
+    h: { b: true, sz: 18, cn: '黑体', align: 'center' },
+    lbl: { b: true, sz: 18, align: 'center' },
+    v: { sz: 18, align: 'center' },
+    c: { sz: 18, align: 'center' },
+    k: { sz: 16, align: 'left' },
+  };
+
+  function pmDocxBody(sheets) {
+    var out = '';
+    sheets.forEach(function (s, si) {
+      var sum = s.cols.reduce(function (n, x) {
+        return n + x.w;
+      }, 0) || 1;
+      var widths = s.cols.map(function (x) {
+        return Math.round((CONTENT_W * x.w) / sum);
+      });
+      var rows = s.rows.map(function (r) {
+        var ci = 0;
+        var cells = r.cells.map(function (x) {
+          var w = 0;
+          for (var i = 0; i < (x.span || 1); i += 1) w += widths[ci + i] || 0;
+          ci += x.span || 1;
+          var st = WD_S[x.s] || WD_S.v;
+          return {
+            w: w,
+            span: x.span || 1,
+            text: x.t,
+            b: st.b,
+            sz: st.sz,
+            cn: st.cn,
+            align: st.align,
+            valign: 'center',
+          };
+        });
+        return { cells: cells, height: r.h ? Math.round(r.h * 20) : undefined };
+      });
+      out +=
+        (si ? para({ text: '', pageBreak: true }) : '') +
+        table(rows, widths, { align: 'center' });
+    });
+    return out;
+  }
+
+  /* --- PDF：sheet → 打印 HTML --- */
+
+  var PM_PRINT_CSS = [
+    '*{box-sizing:border-box}',
+    'body{margin:0;font-family:"SimSun","Songti SC",serif;font-size:9pt;color:#000;background:#fff}',
+    'table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 4pt}',
+    'th,td{border:1px solid #000;padding:2pt 2.5pt;font-size:8pt;line-height:1.25;vertical-align:middle;text-align:center;word-break:break-all}',
+    'td.v{text-align:center}',
+    'td.k{text-align:left;font-size:7.5pt;color:#333;border:0;padding:3pt 1pt}',
+    'td.title{border:0;text-align:center;font-family:"SimHei","Heiti SC",sans-serif;font-size:16pt;letter-spacing:2pt;padding:0 0 4pt}',
+    'td.sec{background:#f5f5f7;font-family:"SimHei","Heiti SC",sans-serif;font-weight:700;text-align:left;letter-spacing:.5pt}',
+    'td.h{background:#f5f5f7;font-family:"SimHei","Heiti SC",sans-serif;font-weight:700}',
+    'td.lbl{background:#fafafc;font-weight:700}',
+    '.pg{page-break-after:always}',
+    '.pg:last-child{page-break-after:auto}',
+  ].join('');
+
+  function pmPdfHtmlOf(sheets, title) {
+    var body = sheets
+      .map(function (s) {
+        var sum = s.cols.reduce(function (n, x) {
+          return n + x.w;
+        }, 0) || 1;
+        var cols = s.cols
+          .map(function (x) {
+            return '<col style="width:' + ((x.w / sum) * 100).toFixed(2) + '%">';
+          })
+          .join('');
+        var trs = s.rows
+          .map(function (r) {
+            return (
+              '<tr>' +
+              r.cells
+                .map(function (x) {
+                  var cls = x.s === 'title' ? 'title' : x.s === 'sec' ? 'sec' : x.s === 'h' ? 'h' : x.s === 'lbl' ? 'lbl' : x.s === 'k' ? 'k' : 'v';
+                  var sp = x.span > 1 ? ' colspan="' + x.span + '"' : '';
+                  var hh = r.h ? ' style="height:' + r.h + 'pt"' : '';
+                  return '<td class="' + cls + '"' + sp + hh + '>' + esc(x.t).replace(/\n/g, '<br>') + '</td>';
+                })
+                .join('') +
+              '</tr>'
+            );
+          })
+          .join('');
+        return '<div class="pg"><table><colgroup>' + cols + '</colgroup><tbody>' + trs + '</tbody></table></div>';
+      })
+      .join('');
+    return (
+      '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">' +
+      '<title>' + esc(title || '有限空间作业许可证') + '</title><style>' + PM_PRINT_CSS +
+      '@page{size:A4;margin:10mm 9mm}</style></head><body>' +
+      body +
+      '</body></html>'
+    );
   }
 
   var PG_W = 11906;
@@ -965,6 +1738,66 @@ var SVG = function (d) {
         };
       });
 
+      /* --- 作业许可证：按工程分键存一套票（识别台账也按工程，物资台账全工程共用） --- */
+      state.permit = { items: [], cur: '' };
+
+      function permitKey() {
+        return PERMIT_PREFIX + pid;
+      }
+      function viewOf(key) {
+        for (var i = 0; i < VIEWS.length; i += 1) if (VIEWS[i].key === key) return VIEWS[i];
+        return VIEWS[0];
+      }
+      function curPermit() {
+        var list = state.permit.items;
+        for (var i = 0; i < list.length; i += 1) if (list[i].id === state.permit.cur) return list[i];
+        return null;
+      }
+      function dayCode() {
+        var d = new Date();
+        return '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+      }
+      /** 编号 = YXKJ-年月日-当日序号，同日递增；用户也能自己改 */
+      function nextPermitNo(items) {
+        var pre = 'YXKJ-' + dayCode() + '-';
+        var n = 0;
+        (items || []).forEach(function (p) {
+          var s = String(p.no || '');
+          if (s.indexOf(pre) === 0) {
+            var k = parseInt(s.slice(pre.length), 10);
+            if (isFinite(k) && k > n) n = k;
+          }
+        });
+        return pre + pad(n + 1);
+      }
+      function permitStateText(p) {
+        if (!p) return '';
+        if (String(p.cancelNote || '').trim()) return '已作废';
+        if ((p.closeDone || []).length) return '已关闭';
+        if (p.appr && p.appr.app4 && p.appr.app4.who) return '已开具';
+        return '草稿';
+      }
+      /** 新开一票；from 有值时按上一张的「作业对象」复制，签字与检测值一律清空 */
+      function newPermit(from) {
+        var p = blankPermit(nextPermitNo(state.permit.items));
+        p.project = ctx.project.name || '';
+        p.unit = meta.company || '';
+        if (from) {
+          ['part', 'space', 'work', 'crew', 'persons', 'leader', 'leaderPhone', 'guard', 'guardPhone', 'hazards', 'hazardOther'].forEach(
+            function (k) {
+              p[k] = JSON.parse(JSON.stringify(from[k]));
+            },
+          );
+          p.chk = from.chk.slice();
+        }
+        state.permit.items.unshift(p);
+        state.permit.cur = p.id;
+        return p;
+      }
+      function pmTimeTextOf(v) {
+        return pmCnTime(v);
+      }
+
       el.innerHTML =
         '<div class="ls">' +
         '  <div class="ls-bar">' +
@@ -1001,6 +1834,7 @@ var SVG = function (d) {
         '    </div>' +
         '  </div>' +
         '  <div class="ls-pick" data-pick hidden></div>' +
+        '  <div class="ls-alt" data-alt hidden></div>' +
         '  <div class="ls-modal" data-dlg hidden>' +
         '    <div class="ls-dlg" role="dialog" aria-modal="true" aria-labelledby="ls-dlg-t">' +
         '      <div class="ls-dlg-hd">' +
@@ -1037,6 +1871,9 @@ var SVG = function (d) {
       var dlgBd = $('[data-dlg-bd]');
       var dlgTab = $('[data-dlg-tab]');
       var cfgBtn = $('[data-act="cols"]');
+      var altEl = $('[data-alt]');
+      var cardEl = $('.ls-card');
+      var addBtn = $('[data-act="add"]');
 
       /* --- 工程信息：施工单位从工程档案取，取不到就留空 --- */
       function loadMeta() {
@@ -1103,6 +1940,7 @@ var SVG = function (d) {
         var jobs = [
           ctx.data.set(identKey(), dumpRows('ident')),
           ctx.data.set(SUPPLY, dumpRows('supply')),
+          ctx.data.set(permitKey(), dumpPermit()),
         ];
         if (dirtyCfg) jobs.push(ctx.data.set(CFG, dumpCfg()));
         Promise.all(jobs)
@@ -1139,6 +1977,28 @@ var SVG = function (d) {
       /** 一张台账的行：{ v:1, rows:[…] } */
       function dumpRows(lkey) {
         return JSON.stringify({ v: 1, rows: state[lkey].items });
+      }
+
+      /** 一个工程的票：{ v:1, cur, items:[…] } */
+      function dumpPermit() {
+        return JSON.stringify({ v: 1, cur: state.permit.cur, items: state.permit.items });
+      }
+
+      /** 读回来时把缺字段补齐，老票也能正常显示与导出 */
+      function applyPermit(raw) {
+        var o = null;
+        try {
+          o = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        } catch (e) {
+          o = null;
+        }
+        if (!o || !Array.isArray(o.items)) return false;
+        state.permit.items = o.items.map(normPermit);
+        var has = state.permit.items.some(function (p) {
+          return p.id === o.cur;
+        });
+        state.permit.cur = has ? o.cur : state.permit.items.length ? state.permit.items[0].id : '';
+        return true;
       }
 
       /** 读一张台账的行。也认最早的裸数组（v1） */
@@ -1464,7 +2324,47 @@ var SVG = function (d) {
 
       /* --- 表格重绘 --- */
 
+      function paintTabs() {
+        tabsEl.innerHTML = VIEWS.map(function (v) {
+          return (
+            '<button type="button" class="ls-tab' + (v.key === cur ? ' is-on' : '') + '" data-tab="' + v.key + '">' +
+            esc(v.name) +
+            '</button>'
+          );
+        }).join('');
+      }
+
+      /** 工具条跟着页签走：台账有「新增」+「表格设置」，许可证只换成「新开一票」，速查两者都没有 */
+      function paintBar(v) {
+        var isLedger = v.kind === 'ledger';
+        cardEl.hidden = !isLedger;
+        altEl.hidden = isLedger;
+        cfgBtn.hidden = !isLedger;
+        addBtn.hidden = v.kind === 'refs';
+        addBtn.textContent = isLedger ? '＋ 新增' : '＋ 新开一票';
+        menuEl.innerHTML = isLedger
+          ? '<button type="button" data-act="docx">Word（.docx）</button>' +
+            '<button type="button" data-act="pdf">PDF</button>'
+          : '<button type="button" data-act="xlsx">Excel（.xlsx）</button>' +
+            '<button type="button" data-act="docx">Word（.docx）</button>' +
+            '<button type="button" data-act="pdf">PDF</button>';
+      }
+
       function paint() {
+        var v = viewOf(cur);
+        paintTabs();
+        paintBar(v);
+        if (v.kind !== 'ledger') {
+          if (projEl) {
+            projEl.textContent = (ctx.project.name || '当前工程') + ' ·';
+            projEl.title =
+              v.kind === 'permit'
+                ? '作业许可证按工程分开记录：' + (ctx.project.name || '')
+                : '标准速查与工程无关，四份票表通用同一套口径';
+          }
+          paintAlt();
+          return;
+        }
         var all = curItems();
         var shown = viewRows();
         var cs = curCols();
@@ -1491,15 +2391,6 @@ var SVG = function (d) {
           ? '没有符合筛选的行'
           : '还没有登记' + (cur === 'ident' ? '有限空间' : '应急物资');
         emptyEl.hidden = shown.length > 0;
-
-        /* 标题工具条 */
-        tabsEl.innerHTML = LEDGERS.map(function (l) {
-          return (
-            '<button type="button" class="ls-tab' + (l.key === cur ? ' is-on' : '') + '" data-tab="' + l.key + '">' +
-            esc(l.name) +
-            '</button>'
-          );
-        }).join('');
 
         /* 列宽：序号列 seqW%（默认 6%）+ 删除 5%，剩下按每列 pw 相对值分配 */
         var pcts = colPcts(vis, state[cur].seqW);
@@ -1572,6 +2463,543 @@ var SVG = function (d) {
           .join('');
         fitAll();
       }
+
+      /* ---------------- 作业许可证 / 标准速查：整页渲染 ---------------- */
+
+      /* 基础数据：人员、班组用来填票；读不到就退化成手填，不拦流程 */
+      var basic = { persons: [], crews: [], orgs: [] };
+
+      function loadBasic() {
+        return ctx.api
+          .basicData()
+          .then(function (d) {
+            basic.persons = (d && d.persons) || [];
+            basic.crews = (d && d.crews) || [];
+            basic.orgs = (d && d.orgs) || [];
+          })
+          .catch(function () {
+            /* 浏览器预览、没开权限：从空开始，手填照样能开票 */
+          });
+      }
+
+      var ppickEl = null;
+
+      function closePpick() {
+        if (ppickEl && ppickEl.parentNode) ppickEl.parentNode.removeChild(ppickEl);
+        ppickEl = null;
+      }
+
+      /** 输入框右侧的小面板：列基础数据里的姓名 + 岗位（班组则给负责人与人数） */
+      function openPpick(btn) {
+        if (ppickEl && ppickEl.__btn === btn) {
+          closePpick();
+          return;
+        }
+        closePpick();
+        var kind = btn.getAttribute('data-pmpick');
+        var list =
+          kind === 'crew'
+            ? basic.crews.map(function (c) {
+                return {
+                  n: c.name || '',
+                  s: [c.leader ? '负责人 ' + c.leader : '', c.headcount ? c.headcount + ' 人' : '']
+                    .filter(Boolean)
+                    .join(' · '),
+                  phone: c.phone || '',
+                };
+              })
+            : basic.persons.map(function (x) {
+                return { n: x.name || '', s: [x.role || '', x.phone || ''].filter(Boolean).join(' · '), phone: x.phone || '' };
+              });
+        list = list.filter(function (x) {
+          return x.n;
+        });
+        var box = document.createElement('div');
+        box.className = 'ls-ppick';
+        var r = btn.getBoundingClientRect();
+        box.style.left = Math.round(r.left) + 'px';
+        box.style.top = Math.round(r.bottom + 4) + 'px';
+        box.style.width = Math.max(240, Math.round(r.width)) + 'px';
+        box.innerHTML = list.length
+          ? list
+              .map(function (x, i) {
+                return (
+                  '<button type="button" data-ppick="' + i + '"><b>' + esc(x.n) + '</b>' +
+                  (x.s ? '<span>' + esc(x.s) + '</span>' : '') +
+                  '</button>'
+                );
+              })
+              .join('')
+          : '<p class="ls-ppick-empty">基础数据里还没有' + (kind === 'crew' ? '班组' : '人员') + '，先去「基础数据」加人</p>';
+        document.body.appendChild(box);
+        box.__list = list;
+        box.__kind = kind;
+        box.__btn = btn;
+        ppickEl = box;
+      }
+
+      function setPmFld(k, v) {
+        var i = altEl.querySelector('[data-pm="' + k + '"]');
+        if (i) i.value = v;
+      }
+
+      function applyPpick(kind, item) {
+        var p = curPermit();
+        if (!p) return;
+        if (kind === 'crew') {
+          p.crew = item.n;
+          setPmFld('crew', item.n);
+        } else {
+          p[kind] = item.n;
+          setPmFld(kind, item.n);
+          if (item.phone) {
+            var pf = kind + 'Phone';
+            p[pf] = item.phone;
+            setPmFld(pf, item.phone);
+          }
+        }
+        save();
+      }
+
+      document.addEventListener('pointerdown', function (ev) {
+        if (!ppickEl) return;
+        var t = ev.target;
+        if (ppickEl.contains(t)) {
+          var b = t.closest && t.closest('[data-ppick]');
+          if (b) {
+            var item = ppickEl.__list[Number(b.getAttribute('data-ppick'))];
+            if (item) applyPpick(ppickEl.__kind, item);
+          }
+          closePpick();
+          return;
+        }
+        if (!t.closest || !t.closest('[data-pmpick]')) closePpick();
+      });
+
+      function paintAlt() {
+        if (cur === 'refs') {
+          paintRefs();
+          return;
+        }
+        paintPermit();
+      }
+
+      function fld(label, val, attr, ph, cls) {
+        return (
+          '<label class="ls-f' + (cls ? ' ' + cls : '') + '"><span>' + esc(label) + '</span>' +
+          '<input ' + attr + ' value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '"></label>'
+        );
+      }
+
+      /** 带「从基础数据选」的字段：右边一个小三角，点开列人员／班组 */
+      function fldPick(label, val, attr, ph, kind) {
+        return (
+          '<label class="ls-f"><span>' + esc(label) + '</span>' +
+          '<div class="ls-f-pick">' +
+          '<input ' + attr + ' value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '">' +
+          '<button type="button" class="ls-pickbtn" data-pmpick="' + kind + '" aria-label="从基础数据选' + esc(label) + '" title="从基础数据选">' +
+          ICON_CHEV +
+          '</button></div></label>'
+        );
+      }
+
+      function secHtml(no, title, body, cls) {
+        return (
+          '<section class="ls-pm-sec' + (cls ? ' ' + cls : '') + '">' +
+          '<h3 class="ls-pm-sec-h">' + (no ? '<span class="ls-pm-sec-n">' + esc(no) + '</span>' : '') + esc(title) + '</h3>' +
+          '<div class="ls-pm-sec-b">' + body + '</div>' +
+          '</section>'
+        );
+      }
+
+      function pmStateCls(p) {
+        var s = permitStateText(p);
+        return s === '已开具' ? 'is-open' : s === '已关闭' ? 'is-closed' : s === '已作废' ? 'is-void' : 'is-draft';
+      }
+
+      function permBarHtml(p) {
+        var opts = state.permit.items
+          .map(function (x) {
+            return (
+              '<option value="' + esc(x.id) + '"' + (x.id === p.id ? ' selected' : '') + '>' +
+              esc((x.no || '未编号') + '　' + (x.space || '未填空间') + '　' + permitStateText(x)) +
+              '</option>'
+            );
+          })
+          .join('');
+        return (
+          '<div class="ls-permbar">' +
+          '<label class="ls-f is-inline"><span>当前单据</span><select data-pmsel>' + opts + '</select></label>' +
+          '<span class="ls-badge ' + pmStateCls(p) + '" data-pmst>' + esc(permitStateText(p)) + '</span>' +
+          '<span class="ls-grow"></span>' +
+          '<button type="button" class="ls-btn" data-pmact="copy">复制为新票</button>' +
+          '<button type="button" class="ls-btn is-danger" data-pmact="del">删除此票</button>' +
+          '</div>'
+        );
+      }
+
+      function pmHazHtml(p) {
+        return (
+          '<div class="ls-chips">' +
+          PM_HAZ.map(function (h) {
+            var on = p.hazards.indexOf(h) >= 0;
+            return (
+              '<button type="button" class="ls-tog' + (on ? ' is-on' : '') + '" data-pmhaz="' + esc(h) + '" aria-pressed="' +
+              (on ? 'true' : 'false') + '">' + (on ? '☑' : '☐') + ' ' + esc(h) + '</button>'
+            );
+          }).join('') +
+          '<input class="ls-haz-other" data-pm="hazardOther" value="' + esc(p.hazardOther) +
+          '" placeholder="其他危险因素（选填）" aria-label="其他危险因素">' +
+          '</div>'
+        );
+      }
+
+      function pmGasHtml(p) {
+        var head =
+          '<tr><th>检测项目</th><th>氧含量</th><th>可燃气体</th><th>硫化氢</th><th>一氧化碳</th><th>其他气体</th><th>单项判定</th></tr>';
+        var std =
+          '<tr class="is-std"><td>标准值</td><td>19.5%～23.5%</td><td>≤10% LEL</td><td>≤7 ppm</td><td>≤25 ppm</td>' +
+          '<td>按 GBZ 2.1</td><td>达标／超标</td></tr>';
+        var rows = p.gas.rows
+          .map(function (g, i) {
+            return (
+              '<tr><td class="is-lb">实测 ' + (i + 1) + '</td>' +
+              ['o2', 'lel', 'h2s', 'co', 'other', 'ok']
+                .map(function (k) {
+                  return (
+                    '<td><input class="ls-in-c" data-pmgas="' + i + '.' + k + '" value="' + esc(g[k]) +
+                    '" placeholder="' + (k === 'ok' ? '达标' : '') + '"></td>'
+                  );
+                })
+                .join('') +
+              '</tr>'
+            );
+          })
+          .join('');
+        return (
+          '<div class="ls-scroll"><table class="ls-mini">' +
+          '<colgroup><col style="width:12%"><col style="width:13%"><col style="width:14%"><col style="width:13%"><col style="width:13%"><col style="width:17%"><col style="width:18%"></colgroup>' +
+          '<thead>' + head + '</thead><tbody>' + std + rows + '</tbody></table></div>' +
+          '<div class="ls-grid4">' +
+          fld('检测时间', p.gas.time, 'data-pmgas="time"', '2026-12-22 08:30') +
+          fld('仪器编号', p.gas.meter, 'data-pmgas="meter"', '如：BX-2024-01') +
+          fld('检测人', p.gas.tester, 'data-pmgas="tester"', '签字人姓名') +
+          '<p class="ls-tip">竖向 ≥3 点（上下距顶底 ≤1 m、点距 ≤8 m；竖向 <2 m 设 2 点）；横向 ≥2 点（近端 ≥0.5 m、远端 ≥2 m）。</p>' +
+          '</div>'
+        );
+      }
+
+      function pmChkHtml(p) {
+        return (
+          '<div class="ls-chks">' +
+          PM_CHK.map(function (t, i) {
+            return (
+              '<label class="ls-chk"><input type="checkbox" data-pmchk="' + i + '"' + (p.chk[i] ? ' checked' : '') +
+              '><span>' + (i + 1) + '. ' + esc(t) + '</span></label>'
+            );
+          }).join('') +
+          '</div>'
+        );
+      }
+
+      function pmApprHtml(p) {
+        return (
+          '<div class="ls-apprs">' +
+          PM_APPR.map(function (a) {
+            var v = p.appr[a.k] || {};
+            return (
+              '<div class="ls-appr">' +
+              '<div class="ls-appr-role"><b>' + esc(a.name) + '</b><span>' + esc(a.role) + '</span>' +
+              '<em class="ls-appr-tag">' + esc(a.tag) + '</em></div>' +
+              '<div class="ls-appr-in">' +
+              '<input data-pmappr="' + a.k + '.who" value="' + esc(v.who) + '" placeholder="签字人姓名" aria-label="' +
+              esc(a.name) + '签字人">' +
+              '<input data-pmappr="' + a.k + '.at" value="' + esc(v.at) + '" placeholder="2026-12-22 09:00" aria-label="' +
+              esc(a.name) + '时间">' +
+              '</div></div>'
+            );
+          }).join('') +
+          '</div>'
+        );
+      }
+
+      function pmCloseHtml(p) {
+        var done = function (v, t) {
+          return (
+            '<label class="ls-chk"><input type="checkbox" data-pmdone="' + v + '"' +
+            (p.closeDone.indexOf(v) >= 0 ? ' checked' : '') + '><span>' + t + '</span></label>'
+          );
+        };
+        return (
+          '<div class="ls-chks is-3">' + done('1', '人员与工器具全部撤出') + done('2', '出入口已关闭') + done('3', '隔离已解除') + '</div>' +
+          '<div class="ls-grid3">' +
+          fld('完工签字', p.closeNote, 'data-pm="closeNote"', '签字人姓名') +
+          fld('作废原因', p.cancelNote, 'data-pm="cancelNote"', '仅在取消／作废时填') +
+          fld('作废申请人', p.cancelBy, 'data-pm="cancelBy"', '姓名') +
+          '</div>'
+        );
+      }
+
+      function pmMonHtml(p) {
+        var head =
+          '<tr><th class="c-no">序号</th><th>时间</th><th>O₂ (%)</th><th>可燃气 (%LEL)</th><th>H₂S (ppm)</th>' +
+          '<th>CO (ppm)</th><th>通风</th><th>人数</th><th>异常情况及处置</th><th>监护人签字</th></tr>';
+        var std =
+          '<tr class="is-std"><td>标准</td><td>每 15 min</td><td>19.5～23.5</td><td>≤10</td><td>≤7</td><td>≤25</td>' +
+          '<td>全程</td><td>≤2</td><td>—</td><td>—</td></tr>';
+        var rows = p.mon
+          .map(function (m, i) {
+            var cells = ['t', 'o2', 'lel', 'h2s', 'co', 'vent', 'cnt', 'ab', 'sig']
+              .map(function (k) {
+                return (
+                  '<td><input class="ls-in-c" data-pmmon="' + i + '.' + k + '" value="' + esc(m[k]) +
+                  '" placeholder="' + (k === 't' ? '08:15' : '') + '"></td>'
+                );
+              })
+              .join('');
+            return '<tr><td class="ls-no">' + (i + 1) + '</td>' + cells + '</tr>';
+          })
+          .join('');
+        return (
+          '<div class="ls-scroll is-mon"><table class="ls-mini is-mon">' +
+          '<colgroup><col style="width:5%"><col style="width:9%"><col style="width:9%"><col style="width:11%">' +
+          '<col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:7%"><col style="width:25%"><col style="width:8%"></colgroup>' +
+          '<thead>' + head + '</thead><tbody>' + std + rows + '</tbody></table></div>' +
+          '<p class="ls-tip">24 行＝6 h；作业票最长 12 h，第二页接着记。中断 >30 min 再进入，须重新通风检测并补记一行。</p>'
+        );
+      }
+
+      function permFormHtml(p) {
+        return (
+          '<div class="ls-perm">' +
+          secHtml(
+            '一',
+            '作业基本信息',
+            '<div class="ls-grid3">' +
+              fld('编号', p.no, 'data-pm="no"', 'YXKJ-20261222-01') +
+              fld('项目名称', p.project, 'data-pm="project"', '', 'is-2') +
+              fld('作业单位', p.unit, 'data-pm="unit"', '', 'is-3') +
+              '</div>' +
+              '<div class="ls-grid3">' +
+              fld('有限空间名称', p.space, 'data-pm="space"', '如：1#楼东侧污水检查井') +
+              fld('作业部位', p.part, 'data-pm="part"', '如：地下室负二层') +
+              fldPick('作业班组', p.crew, 'data-pm="crew"', '如：土建一班', 'crew') +
+              '</div>' +
+              '<div class="ls-grid3">' +
+              fld('作业内容', p.work, 'data-pm="work"', '如：清掏淤泥', 'is-2') +
+              fld('作业人数（≤2 人）', p.persons, 'data-pm="persons"', '2') +
+              '</div>' +
+              '<div class="ls-grid3">' +
+              fldPick('作业负责人', p.leader, 'data-pm="leader"', '姓名', 'leader') +
+              fld('负责人电话', p.leaderPhone, 'data-pm="leaderPhone"', '手机号') +
+              fldPick('监护人', p.guard, 'data-pm="guard"', '姓名', 'guard') +
+              '</div>' +
+              '<div class="ls-grid3">' +
+              fld('监护人电话', p.guardPhone, 'data-pm="guardPhone"', '手机号') +
+              '<div class="ls-f is-2"><span>危险因素</span>' + pmHazHtml(p) + '</div>' +
+              '</div>',
+          ) +
+          secHtml(
+            '二',
+            '作业时间与有效期',
+            '<div class="ls-grid3">' +
+              fld('开始时间', p.timeFrom, 'data-pm="timeFrom" type="datetime-local"', '') +
+              fld('结束时间', p.timeTo, 'data-pm="timeTo" type="datetime-local"', '') +
+              '<p class="ls-tip">有效期 ≤12 h。超出审批时间／部位扩大／作业或监护人员变化／内容或工艺变化／环境条件较大变化 → 重新办票。</p>' +
+              '</div>',
+          ) +
+          secHtml('三', '气体检测（准入检测：上风侧泵吸式，必测 O₂、可燃气、H₂S、CO）', pmGasHtml(p)) +
+          secHtml('四', '安全措施确认（逐项确认，缺一项不得作业）', pmChkHtml(p)) +
+          secHtml('五', '审批（签字即确认责任）', pmApprHtml(p)) +
+          secHtml('六', '过程记录与关闭', pmCloseHtml(p)) +
+          secHtml('', '过程监护记录（每 15 min 一条）', pmMonHtml(p), 'is-mon') +
+          '</div>'
+        );
+      }
+
+      function paintPermit() {
+        var p = curPermit();
+        if (!p) {
+          altEl.innerHTML =
+            '<div class="ls-empty is-alt"><p class="ls-empty-t">还没有开具过作业许可证</p>' +
+            '<p class="ls-empty-s">点右上「＋ 新开一票」，编号按当天日期自动生成；本工程的票都留在这里，随时可续填。</p></div>';
+          countEl.textContent = '';
+          return;
+        }
+        countEl.textContent = '共 ' + state.permit.items.length + ' 张';
+        altEl.innerHTML = permBarHtml(p) + permFormHtml(p);
+      }
+
+      function paintRefs() {
+        countEl.textContent = '3 张速查表';
+        altEl.innerHTML =
+          '<div class="ls-perm">' +
+          REF_TABLES.map(function (t) {
+            var cols = t.widths
+              .map(function (w) {
+                return '<col style="width:' + w + '%">';
+              })
+              .join('');
+            return (
+              '<section class="ls-pm-sec"><h3 class="ls-pm-sec-h">' + esc(t.title) + '</h3>' +
+              '<div class="ls-pm-sec-b"><div class="ls-scroll"><table class="ls-mini is-ref">' +
+              '<colgroup>' + cols + '</colgroup>' +
+              '<thead><tr>' + t.head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead>' +
+              '<tbody>' + t.rows.map(function (r) {
+                return '<tr>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>';
+              }).join('') + '</tbody></table></div>' +
+              (t.notes || []).map(function (n) { return '<p class="ls-tip">' + esc(n) + '</p>'; }).join('') +
+              '</div></section>'
+            );
+          }).join('') +
+          '</div>';
+      }
+
+      /* --- 许可证：录入即保存（改哪个字段写哪个，不重绘整页，焦点不丢） --- */
+
+      function pmSet(path, val) {
+        var p = curPermit();
+        if (!p) return false;
+        var seg = path.split('.');
+        if (seg.length === 1) {
+          p[seg[0]] = val;
+        } else if (seg.length === 2) {
+          var m = /^(\d+)$/.exec(seg[0]);
+          if (m) {
+            var arr = p[seg[0] === 'mon' ? 'mon' : seg[0]] || [];
+            var i = Number(m[1]);
+            if (arr[i]) arr[i][seg[1]] = val;
+          } else if (seg[0] === 'appr') {
+            /* appr 是对象：路径 appr.<k>.<f> 由调用方拆好，不会走到这里 */
+          }
+        }
+        return true;
+      }
+
+      altEl.addEventListener('input', function (ev) {
+        var t = ev.target;
+        if (!t || !t.getAttribute) return;
+        var p = curPermit();
+        if (!p) return;
+        var f = t.getAttribute('data-pm');
+        if (f) {
+          p[f] = t.value;
+          save();
+          if (f === 'no') refreshSt();
+          return;
+        }
+        var g = t.getAttribute('data-pmgas');
+        if (g) {
+          var gg = g.split('.');
+          if (gg.length === 1) p.gas[gg[0]] = t.value;
+          else if (p.gas.rows[Number(gg[0])]) p.gas.rows[Number(gg[0])][gg[1]] = t.value;
+          save();
+          return;
+        }
+        var mo = t.getAttribute('data-pmmon');
+        if (mo) {
+          var mm = mo.split('.');
+          var row = p.mon[Number(mm[0])];
+          if (row) row[mm[1]] = t.value;
+          save();
+          return;
+        }
+        var ap = t.getAttribute('data-pmappr');
+        if (ap) {
+          var aa = ap.split('.');
+          if (p.appr[aa[0]]) p.appr[aa[0]][aa[1]] = t.value;
+          save();
+          if (aa[1] === 'who' && aa[0] === 'app4') refreshSt();
+        }
+      });
+
+      function refreshSt() {
+        var p = curPermit();
+        var el2 = altEl.querySelector('[data-pmst]');
+        if (p && el2) {
+          el2.className = 'ls-badge ' + pmStateCls(p);
+          el2.textContent = permitStateText(p);
+        }
+        /* 单据下拉里的状态文字也顺手更新 */
+        var opt = altEl.querySelector('[data-pmsel] option[value="' + (p ? p.id : '') + '"]');
+        if (p && opt) opt.textContent = (p.no || '未编号') + '　' + (p.space || '未填空间') + '　' + permitStateText(p);
+      }
+
+      altEl.addEventListener('change', function (ev) {
+        var t = ev.target;
+        if (!t || !t.getAttribute) return;
+        var p = curPermit();
+        if (!p) return;
+        if (t.hasAttribute('data-pmsel')) {
+          state.permit.cur = t.value;
+          paint();
+          save();
+          return;
+        }
+        var chk = t.getAttribute('data-pmchk');
+        if (chk !== null && chk !== undefined) {
+          p.chk[Number(chk)] = !!t.checked;
+          save();
+          return;
+        }
+        var done = t.getAttribute('data-pmdone');
+        if (done) {
+          if (t.checked) {
+            if (p.closeDone.indexOf(done) < 0) p.closeDone.push(done);
+          } else {
+            p.closeDone = p.closeDone.filter(function (x) {
+              return x !== done;
+            });
+          }
+          save();
+          refreshSt();
+        }
+      });
+
+      altEl.addEventListener('click', function (ev) {
+        var t = ev.target;
+        if (!t || !t.closest) return;
+        var pk = t.closest('[data-pmpick]');
+        if (pk) {
+          openPpick(pk);
+          return;
+        }
+        var haz = t.closest('[data-pmhaz]');
+        if (haz) {
+          var p = curPermit();
+          if (!p) return;
+          var h = haz.getAttribute('data-pmhaz');
+          var at = p.hazards.indexOf(h);
+          if (at >= 0) p.hazards.splice(at, 1);
+          else p.hazards.push(h);
+          var on = p.hazards.indexOf(h) >= 0;
+          haz.classList.toggle('is-on', on);
+          haz.setAttribute('aria-pressed', on ? 'true' : 'false');
+          haz.textContent = (on ? '☑ ' : '☐') + ' ' + h;
+          save();
+          return;
+        }
+        var a = t.closest('[data-pmact]');
+        if (!a) return;
+        var act = a.getAttribute('data-pmact');
+        var cp = curPermit();
+        if (act === 'copy') {
+          newPermit(cp || null);
+          paint();
+          save();
+          say('已复制为新票，签字与检测值已清空');
+        } else if (act === 'del') {
+          if (!cp) return;
+          if (!window.confirm('删除这张票（' + (cp.no || '未编号') + '）？删了不能恢复。')) return;
+          state.permit.items = state.permit.items.filter(function (x) {
+            return x.id !== cp.id;
+          });
+          state.permit.cur = state.permit.items.length ? state.permit.items[0].id : '';
+          paint();
+          save();
+          say('已删除该票');
+        }
+      });
 
       /** 多行输入框跟着内容长高：进页面、打字、切换台账都要重新量 */
       function fitTa(ta) {
@@ -1840,6 +3268,13 @@ var SVG = function (d) {
         } else if (name === 'cols') {
           openCfg();
         } else if (name === 'add') {
+          if (cur === 'permit') {
+            newPermit(curPermit());
+            paint();
+            save();
+            say('已新建一张空白票，编号可改');
+            return;
+          }
           state[cur].items.push(blankRow());
           paint();
           save();
@@ -1848,6 +3283,7 @@ var SVG = function (d) {
           if (lastInput) lastInput.focus();
         } else if (name === 'docx') doExport('docx');
         else if (name === 'pdf') doExport('pdf');
+        else if (name === 'xlsx') doExport('xlsx');
         else if (name === 'open-dir') {
           ctx.api
             .openExportsDir()
@@ -1903,6 +3339,14 @@ var SVG = function (d) {
 
       function doExport(fmt) {
         if (busy) return;
+        if (cur === 'permit') {
+          exportPermit(fmt);
+          return;
+        }
+        if (cur === 'refs') {
+          exportRefs(fmt);
+          return;
+        }
         var lg = curLedger();
         var cs = curCols();
         var rows = rowsForExport(viewRows(), cs);
@@ -1938,6 +3382,52 @@ var SVG = function (d) {
           .then(function () {
             busy = false;
           });
+      }
+
+      /* --- 许可证 / 速查：Excel、Word、PDF 三格式共用一套 sheet，排版只维护一份 --- */
+
+      function exportSheets(title, baseName, sheets, fmt) {
+        var base = safeName(baseName);
+        var label = fmt === 'xlsx' ? 'Excel' : fmt === 'docx' ? 'Word' : 'PDF';
+        busy = true;
+        say('正在生成' + label + '…');
+        Promise.resolve()
+          .then(function () {
+            if (fmt === 'xlsx') {
+              return ctx.api.saveBinaryExport(OUT_CATEGORY, base + '.xlsx', b64(buildXlsx(pmXlSheets(sheets))));
+            }
+            if (fmt === 'docx') {
+              return ctx.api.saveBinaryExport(OUT_CATEGORY, base + '.docx', b64(buildDocx(title, pmDocxBody(sheets))));
+            }
+            return ctx.api.savePdfExport(OUT_CATEGORY, base + '.pdf', pmPdfHtmlOf(sheets, title));
+          })
+          .then(function (path) {
+            say('已导出：' + path);
+          })
+          .catch(function (e) {
+            say('导出失败：' + (e && e.message ? e.message : e), true);
+          })
+          .then(function () {
+            busy = false;
+          });
+      }
+
+      function exportPermit(fmt) {
+        var p = curPermit();
+        if (!p) {
+          say('还没有票据：先点右上「＋ 新开一票」', true);
+          return;
+        }
+        if (!String(meta.company || '').trim()) {
+          say('工程档案里没有施工单位，导出的抬头会缺一项（可先在「基础数据 · 工程档案」补上）', true);
+        }
+        var info = { project: meta.project, company: meta.company };
+        var no = p.no || '未编号';
+        exportSheets('有限空间作业许可证（' + no + '）', '有限空间作业许可证_' + no + '_' + stamp(), pmSheets(p, info), fmt);
+      }
+
+      function exportRefs(fmt) {
+        exportSheets('有限空间作业票标准速查', '有限空间作业票标准速查_' + stamp(), REF_TABLES.map(pmRefSheet), fmt);
       }
 
       /* --- 表格设置弹窗：列显隐、列名、列宽、列顺序、排序、筛选 --- */
@@ -2302,7 +3792,15 @@ var SVG = function (d) {
             return ctx.data.get(SUPPLY).then(function (supplyRaw) {
               var hasIdent = applyRows('ident', identRaw);
               var hasSupply = applyRows('supply', supplyRaw);
-              return ctx.data.get(CFG).then(function (craw) {
+              return ctx.data
+                .get(permitKey())
+                .then(function (praw) {
+                  applyPermit(praw);
+                })
+                .then(function () {
+                  return ctx.data.get(CFG);
+                })
+                .then(function (craw) {
                 var hasCfg = applySavedCfg(craw);
                 /* 三个新键都没有 → 老版本的单键 items 需要搬一次 */
                 return ctx.data.get(LEGACY).then(function (lraw) {
@@ -2351,6 +3849,7 @@ var SVG = function (d) {
             say('台账数据读取失败：' + e, true);
           }),
         loadMeta(),
+        loadBasic(),
       ]).then(function () {
         return cleanup;
       });
