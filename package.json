@@ -1,7 +1,7 @@
 {
   "name": "urbsafe",
   "private": true,
-  "version": "0.1.8",
+  "version": "0.1.9",
   "type": "module",
   "description": "UrbanSafe — 房屋市政工程安全管理工具合集",
   "license": "AGPL-3.0-or-later",

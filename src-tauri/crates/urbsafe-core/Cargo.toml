@@ -1,6 +1,6 @@
 [package]
 name = "urbsafe-core"
-version = "0.1.8"
+version = "0.1.9"
 description = "UrbanSafe 数据底座：SQLite 连接、迁移、通用实体与仓储"
 license = "AGPL-3.0-or-later"
 edition = "2021"

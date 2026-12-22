@@ -341,6 +341,32 @@ fn update_target(db: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(updates_dir(db).join(n))
 }
 
+/// 下载前先把 `data\updates\` 里的旧包清掉：一次只留最新下载的那一个。
+///
+/// 不这么做，每升级一版就在用户程序目录里多压一个约 5 MB 的 zip，
+/// 用户看不到也删不掉，只能翻到 `data\` 里手工清。只认 `.zip` / `.zip.part`，
+/// 目录里别的文件一律不碰（防御：万一有人往里放了别的东西）。
+fn clear_updates(dir: &Path) {
+    let rd = match std::fs::read_dir(dir) {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+    for e in rd.flatten() {
+        let p = e.path();
+        if !p.is_file() {
+            continue;
+        }
+        let name = p
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if name.ends_with(".zip") || name.ends_with(".zip.part") {
+            let _ = std::fs::remove_file(&p);
+        }
+    }
+}
+
 /// 只从 GitHub 的 https 地址下载
 fn update_url(url: &str) -> Result<String, String> {
     let u = url.trim();
@@ -373,6 +399,7 @@ where
     let u = update_url(url)?;
     let dir = updates_dir(db);
     std::fs::create_dir_all(&dir).map_err(|e| format!("建更新目录失败：{e}"))?;
+    clear_updates(&dir);
     let agent = http_agent(std::time::Duration::from_secs(300))?;
     let resp = agent
         .get(&u)
@@ -1591,6 +1618,28 @@ mod tests {
         assert!(update_download(db, "https://github.com/a/a.zip", "x.exe").is_err());
         assert!(update_download(db, "http://example.com/a.zip", "a.zip").is_err());
         assert!(update_download(db, "https://github.com/a/a.zip", "../a.zip").is_err());
+    }
+
+    /// 每次下载前先清空 `data\updates\`：只删 zip 与 .part，目录里别的东西不碰
+    #[test]
+    fn update_download_clears_old_packages() {
+        let dir = std::env::temp_dir().join(format!("urbsafe-updclr-{}", crate::now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("UrbanSafe_0.1.3_portable.zip");
+        let part = dir.join("UrbanSafe_0.1.9_portable.zip.part");
+        let keep = dir.join("说明.txt");
+        std::fs::write(&old, b"OLD").unwrap();
+        std::fs::write(&part, b"HALF").unwrap();
+        std::fs::write(&keep, b"KEEP").unwrap();
+
+        clear_updates(&dir);
+
+        assert!(!old.exists(), "旧更新包必须被清掉");
+        assert!(!part.exists(), "半截的 .part 也要清掉");
+        assert!(keep.exists(), "非更新包文件不许动");
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(left, 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// 覆盖更新只换程序文件：`data\` 一律不动，旧 exe 改名留档，zip 多包一层目录要剥掉

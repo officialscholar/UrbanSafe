@@ -909,16 +909,17 @@ var SVG = function (d) {
         return items;
       }
 
-      /** 可见列的实际百分比：序号 6% + 删除 5%，其余 89% 按各列 pw 相对值分配 */
-      function colPcts(vis) {
+      /** 可见列的实际百分比：序号列 seqW% + 删除列 5%，其余按各列 pw 相对值分配 */
+      function colPcts(vis, seqW) {
+        var rest = 100 - normSeqW(seqW) - 5;
         var total =
           vis.reduce(function (n, c) {
             return n + (Number(c.pw) || 12);
           }, 0) || 1;
         var used = 0;
         return vis.map(function (c, i) {
-          if (i === vis.length - 1) return Math.max(6, 89 - used);
-          var p = Math.max(6, Math.round(((Number(c.pw) || 12) / total) * 89));
+          if (i === vis.length - 1) return Math.max(6, rest - used);
+          var p = Math.max(6, Math.round(((Number(c.pw) || 12) / total) * rest));
           used += p;
           return p;
         });
@@ -944,10 +945,21 @@ var SVG = function (d) {
         ident: { name: 21, type: 21, qty: 7, place: 20, owner: 13, note: 13 },
         supply: { name: 18, spec: 15, unit: 7, qty: 7, place: 18, owner: 11, date: 12, note: 14 },
       };
+      /* 序号列宽度（百分比，5–14）：跟各列宽度一起存在表格设置里，两套台账各存一套 */
+      var SEQ_DEF = 6;
+      var SEQ_MIN = 5;
+      var SEQ_MAX = 14;
+      function normSeqW(v) {
+        var n = Math.round(Number(v));
+        if (!isFinite(n) || n <= 0) return SEQ_DEF;
+        return Math.min(SEQ_MAX, Math.max(SEQ_MIN, n));
+      }
+
       LEDGERS.forEach(function (l) {
         state[l.key] = {
           items: [],
           cols: defaultCols(l),
+          seqW: SEQ_DEF,
           sort: { k: '', dir: 'asc' },
           filter: { k: '', kw: '' },
         };
@@ -1190,6 +1202,7 @@ var SVG = function (d) {
             cols: state[l.key].cols.map(function (c) {
               return { k: c.k, label: c.label, w: c.w, pw: c.pw, vis: c.vis };
             }),
+            seqW: normSeqW(state[l.key].seqW),
             sort: state[l.key].sort,
             filter: state[l.key].filter,
           };
@@ -1265,6 +1278,7 @@ var SVG = function (d) {
               });
             }
           }
+          state[l.key].seqW = normSeqW(s.seqW);
           state[l.key].sort = normSort(s.sort);
           state[l.key].filter = normFilter(s.filter);
         });
@@ -1487,10 +1501,10 @@ var SVG = function (d) {
           );
         }).join('');
 
-        /* 列宽：序号 6% + 删除 5%，剩下 89% 按每列 pw 相对值分配 */
-        var pcts = colPcts(vis);
+        /* 列宽：序号列 seqW%（默认 6%）+ 删除 5%，剩下按每列 pw 相对值分配 */
+        var pcts = colPcts(vis, state[cur].seqW);
         colgroupEl.innerHTML =
-          '<col style="width:6%">' +
+          '<col style="width:' + normSeqW(state[cur].seqW) + '%">' +
           vis
             .map(function (c, i) {
               return '<col style="width:' + pcts[i] + '%">';
@@ -1956,6 +1970,7 @@ var SVG = function (d) {
       function openCfg() {
         dlgDraft = {
           cols: copyCols(curCols()),
+          seqW: normSeqW(state[cur].seqW),
           sort: normSort(state[cur].sort),
           filter: normFilter(state[cur].filter),
           msg: '',
@@ -1970,6 +1985,7 @@ var SVG = function (d) {
         var vis = dlgDraft.cols.filter(function (c) {
           return c.vis !== false;
         });
+        var rest = 100 - normSeqW(dlgDraft.seqW) - 5;
         var total =
           vis.reduce(function (n, c) {
             return n + (Number(c.pw) || 12);
@@ -1979,7 +1995,7 @@ var SVG = function (d) {
           if (c.k === k) hit = c;
         });
         if (!hit) return '—';
-        return Math.round(((Number(hit.pw) || 12) / total) * 89) + '%';
+        return Math.round(((Number(hit.pw) || 12) / total) * rest) + '%';
       }
 
       function refreshPct() {
@@ -2033,9 +2049,19 @@ var SVG = function (d) {
 
         dlgBd.innerHTML =
           '<p class="ls-sec">列与宽度<em>宽度是相对值，按比例铺满表格</em></p>' +
-          '<div data-dlg-cols>' + rows + '</div>' +
+          '<div data-dlg-cols>' +
+          '<div class="ls-dlg-col is-seq">' +
+          '<span class="ls-seq-lb">序号列</span>' +
+          '<input class="ls-inp ls-inp-w" data-seqw type="number" min="' + SEQ_MIN + '" max="' + SEQ_MAX +
+          '" step="1" value="' + normSeqW(dlgDraft.seqW) + '" aria-label="序号列宽度百分比">' +
+          '<span class="ls-pct" data-seqw-pct>' + normSeqW(dlgDraft.seqW) + '%</span>' +
+          '<span class="ls-ico"></span><span class="ls-ico"></span><span class="ls-ico"></span>' +
+          '</div>' +
+          rows +
+          '</div>' +
           '<div class="ls-row2" style="margin-top:8px">' +
           '<button type="button" class="ls-dlg-btn is-small" data-dlg-act="add">＋ 添加列</button>' +
+          '<button type="button" class="ls-dlg-btn is-small" data-dlg-act="resetw">恢复默认列宽</button>' +
           '<button type="button" class="ls-dlg-btn is-small" data-dlg-act="reset">恢复默认列</button>' +
           '</div>' +
           '<p class="ls-sec">排序<em>空值始终排在最后</em></p>' +
@@ -2086,6 +2112,23 @@ var SVG = function (d) {
           renderDlg();
         } else if (name === 'reset') {
           dlgDraft.cols = copyCols(defaultCols(curLedger()));
+          dlgDraft.seqW = SEQ_DEF;
+          dlgDraft.msg = '';
+          renderDlg();
+        } else if (name === 'resetw') {
+          /* 只把宽度拉回出厂值：列名、显隐、列序、自定义列一律不动。
+             自定义列（x1…）没有出厂宽度，保留用户自己的值。 */
+          var defs = defaultCols(curLedger());
+          dlgDraft.cols.forEach(function (c) {
+            var d = defs.filter(function (x) {
+              return x.k === c.k;
+            })[0];
+            if (d) {
+              c.pw = d.pw;
+              c.w = d.w;
+            }
+          });
+          dlgDraft.seqW = SEQ_DEF;
           dlgDraft.msg = '';
           renderDlg();
         } else if (name === 'ok') {
@@ -2106,6 +2149,7 @@ var SVG = function (d) {
           return;
         }
         state[cur].cols = cs;
+        state[cur].seqW = normSeqW(dlgDraft.seqW);
         state[cur].sort = dlgDraft.sort;
         state[cur].filter = dlgDraft.filter;
         state[cur].items.forEach(function (r) {
@@ -2213,6 +2257,26 @@ var SVG = function (d) {
           return;
         }
         if (t.hasAttribute('data-fkw')) dlgDraft.filter.kw = t.value;
+      });
+
+      /* 序号列宽度：跟着敲就重算百分比，越界等失焦再规整（敲到一半不硬改用户输入） */
+      dlgBd.addEventListener('input', function (ev) {
+        var t = ev.target;
+        if (!t || !t.hasAttribute || !t.hasAttribute('data-seqw')) return;
+        var v = Math.round(Number(t.value));
+        if (isFinite(v) && v >= SEQ_MIN && v <= SEQ_MAX) {
+          dlgDraft.seqW = v;
+          var lab = dlgBd.querySelector('.ls-pct[data-seqw-pct]');
+          if (lab) lab.textContent = v + '%';
+          refreshPct();
+        }
+      });
+      dlgBd.addEventListener('change', function (ev) {
+        var t = ev.target;
+        if (!t || !t.hasAttribute || !t.hasAttribute('data-seqw')) return;
+        dlgDraft.seqW = normSeqW(t.value);
+        t.value = dlgDraft.seqW;
+        renderDlg();
       });
 
       /* 点遮罩关掉；点弹窗本体不关 */

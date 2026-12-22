@@ -782,6 +782,16 @@
   flex: 1 1 auto;
 }
 
+/* 序号列那一行：没有显示勾选、没有改名、没有上下移，用标签顶住名字列的位置，
+   宽度输入与百分比跟下面各列同一条竖线 */
+.ls-dlg-col.is-seq .ls-seq-lb {
+  flex: 1 1 auto;
+  /* 28px = 复选框 20 + gap 8：让「序号列」与下面各列的名字输入左沿对齐 */
+  padding-left: 28px;
+  color: var(--label-secondary);
+  font-size: 13px;
+}
+
 .ls-dlg-col .ls-inp-w {
   flex: 0 0 58px;
   width: 58px;
