@@ -34,7 +34,8 @@
   var CFG = 'config';
   var SUPPLY = 'supply';
   var IDENT_PREFIX = 'ident/';
-  /* 作业许可证：同样按工程分键，一个工程一套票 */
+  /* 作业许可证：全项目共用一套票（不分工程）。老版本按工程分键，首次启动把当前工程那份搬过来 */
+  var PERMIT = 'permit';
   var PERMIT_PREFIX = 'permit/';
   var OUT_CATEGORY = '有限空间';
 
@@ -115,6 +116,8 @@
       note: NOTE_BASIS,
       cols: [
         { k: 'name', label: '有限空间名称', w: 2100, ph: '如：1#楼东侧污水检查井' },
+        /* 部位：许可票里的「作业部位」直接取这一列，一个空间可以有多个部位 */
+        { k: 'part', label: '部位', w: 1400, ph: '如：基坑东侧、地下室负二层' },
         { k: 'type', label: '类型', w: 2050, kind: 'type' },
         { k: 'qty', label: '数量', w: 700, kind: 'num', align: 'center', ph: '1' },
         { k: 'place', label: '位置', w: 1600, ph: '如：地下室负二层' },
@@ -295,7 +298,10 @@
       key: 'params',
       name: '参数速查',
       title: '有限空间作业关键参数速查（标准值／参考区间）',
-      widths: [10, 22, 40, 40],
+      widths: [7.8, 18.6, 37.5, 36.1],
+      xw: [10, 24, 48.4, 46.6],
+      bold0: false,
+      align: ['center', 'center', 'left', 'left'],
       head: ['类别', '参数', '标准值／参考区间', '依据（条款）'],
       rows: [
         ['气体', '氧含量合格范围', '19.5% VOL ～ 23.5% VOL', 'GB 46768—2025 3.9（1）；报警值 2.5（2）c'],
@@ -331,7 +337,9 @@
       key: 'roles',
       name: '人员与时效',
       title: '有限空间作业角色、职责与时效',
-      widths: [20, 38, 22, 24, 34],
+      widths: [16, 32, 12.5, 9, 30.5],
+      xw: [20, 40, 16, 12, 36],
+      align: ['left', 'left', 'left', 'left', 'left'],
       head: ['角色', '关键职责', '资格／标识', '时效节点', '依据（条款）'],
       rows: [
         ['作业班组现场负责人（申请人）', '申请作业票；组织安全交底并签字；进入前确认条件', '专项培训考核合格', '作业前；交底、进入时签字', '指南 4.3（3）；GB 46768—2025 3.3'],
@@ -351,7 +359,9 @@
       key: 'approve',
       name: '审批岗位对照',
       title: '有限空间作业票 五类签批岗位对照（房屋市政工程）',
-      widths: [12, 32, 32, 30, 34],
+      widths: [8.3, 25, 22, 20, 24.7],
+      xw: [11, 30, 26, 24, 30],
+      align: ['center', 'left', 'left', 'left', 'left'],
       head: ['环节', '规范要求的角色与原文口径', '房屋市政工程对应岗位', '岗位依据（条款）', '说明／易错点'],
       rows: [
         ['① 申请', '作业班组现场负责人提出申请（指南 4.3(3)）；作业前填写审批表（GB 3.2(1)）', '施工班组长／劳务班组带班人；专业分包作业时为分包单位现场负责人', '建办质〔2025〕45号 指南 4.3(3)；GB 46768—2025 3.2(1)', '项目管理人员可代填，但须班组长本人签字；劳务班组无安全管理人员的，由分包现场负责人签'],
@@ -384,14 +394,20 @@
     return s;
   }
 
+  /* cellXfs 序号（Excel 用）：
+     0 默认 / 1 正文左 / 2 正文中 / 3 标签左加粗 / 4 标签中加粗 / 5 表头（灰底中）/ 6 小节（灰底左）/ 7 大标题 / 8 说明
+     对齐照原表：标签与正文左对齐、表头居中；`xlS()` 按 s+a 求序号。 */
   var XL_STYLES =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<fonts count="4">' +
+    '<fonts count="7">' +
     '<font><sz val="10"/><name val="宋体"/><charset val="134"/></font>' +
     '<font><b/><sz val="10"/><name val="宋体"/><charset val="134"/></font>' +
-    '<font><b/><sz val="16"/><name val="黑体"/><charset val="134"/></font>' +
+    '<font><b/><sz val="18"/><name val="黑体"/><charset val="134"/></font>' +
     '<font><sz val="9"/><name val="宋体"/><charset val="134"/></font>' +
+    '<font><b/><sz val="9"/><name val="宋体"/><charset val="134"/></font>' +
+    '<font><b/><sz val="10"/><name val="黑体"/><charset val="134"/></font>' +
+    '<font><sz val="8"/><name val="宋体"/><charset val="134"/></font>' +
     '</fonts>' +
     '<fills count="3"><fill><patternFill patternType="none"/></fill>' +
     '<fill><patternFill patternType="gray125"/></fill>' +
@@ -402,21 +418,38 @@
     '<top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>' +
     '</borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="6">' +
+    '<cellXfs count="9">' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">' +
-    '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyAlignment="1">' +
-    '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">' +
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">' +
     '<alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="5" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">' +
     '<alignment horizontal="center" vertical="center"/></xf>' +
-    '<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">' +
+    '<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">' +
     '<alignment horizontal="left" vertical="top" wrapText="1"/></xf>' +
     '</cellXfs>' +
     '<cellStyles count="1"><cellStyle name="常规" xfId="0" builtinId="0"/></cellStyles>' +
     '</styleSheet>';
+
+  /** s + 对齐 → cellXfs 序号 */
+  function xlS(s, a) {
+    if (s === 'title') return 7;
+    if (s === 'sec') return 6;
+    if (s === 'h') return 5;
+    if (s === 'k') return 8;
+    if (s === 'c') return 2;
+    if (s === 'lbl') return a === 'center' ? 4 : 3;
+    return a === 'center' ? 2 : 1;
+  }
 
   function xlSheetXml(sh) {
     var merges = [];
@@ -573,8 +606,13 @@
   var PM_GAS_ROWS = 2;
   var PM_MON_ROWS = 24;
 
-  function c(t, span, s) {
-    return { t: t == null ? '' : String(t), span: span || 1, s: s || 'v' };
+  /* 单元格默认对齐：照《有限空间作业许可证.xlsx》原表取——
+     标题/表头/编号居中，小节标题与标签、正文一律左对齐（监护表例外，整表居中）。
+     `a` 可以逐格覆盖，三格式（Excel / Word / PDF）都读同一个 a。 */
+  var PM_AL = { title: 'center', sec: 'left', h: 'center', lbl: 'left', v: 'left', c: 'center', k: 'left' };
+
+  function c(t, span, s, a) {
+    return { t: t == null ? '' : String(t), span: span || 1, s: s || 'v', a: a || PM_AL[s || 'v'] };
   }
 
   /** 一张空白许可证（新开票直接拿它） */
@@ -859,6 +897,7 @@
             (p.persons || '____') + '（≤2 人）　监护人：' + (p.guard || '__________'),
           10,
           'k',
+          'center',
         ),
       ],
     });
@@ -871,15 +910,15 @@
     });
     rows.push({
       cells: [
-        c('标准', 1, 'lbl'), c('每 15 min'), c('19.5～23.5'), c('≤10'), c('≤7'), c('≤25'),
-        c('全程'), c('≤2'), c('—'), c('—'),
+        c('标准', 1, 'lbl', 'center'), c('每 15 min', 1, 'c'), c('19.5～23.5', 1, 'c'), c('≤10', 1, 'c'), c('≤7', 1, 'c'), c('≤25', 1, 'c'),
+        c('全程', 1, 'c'), c('≤2', 1, 'c'), c('—', 1, 'c'), c('—', 1, 'c'),
       ],
     });
     p.mon.forEach(function (m, i) {
       rows.push({
         cells: [
           c(String(i + 1), 1, 'c'), c(m.t, 1, 'c'), c(m.o2, 1, 'c'), c(m.lel, 1, 'c'), c(m.h2s, 1, 'c'),
-          c(m.co, 1, 'c'), c(m.vent, 1, 'c'), c(m.cnt, 1, 'c'), c(m.ab, 1, 'v'), c(m.sig, 1, 'c'),
+          c(m.co, 1, 'c'), c(m.vent, 1, 'c'), c(m.cnt, 1, 'c'), c(m.ab, 1, 'c'), c(m.sig, 1, 'c'),
         ],
       });
     });
@@ -890,6 +929,7 @@
             '③ 中断 >30 min 再进入，须重新通风、检测并在本表记录；④ 报警或身体不适，立即撤离并终止作业。',
           10,
           'k',
+          'center',
         ),
       ],
     });
@@ -899,11 +939,17 @@
   /** 三张参考表 → 同一份 sheet 结构 */
   function pmRefSheet(t) {
     var n = t.head.length;
+    var al = t.align || [];
     var rows = [];
     rows.push({ h: 30, cells: [c(t.title, n, 'title')] });
     rows.push({ cells: t.head.map(function (h) { return c(h, 1, 'h'); }) });
     t.rows.forEach(function (r) {
-      rows.push({ cells: r.map(function (v) { return c(v, 1, 'v'); }) });
+      rows.push({
+        cells: r.map(function (v, i) {
+          /* 源表：类别/参数/环节居中，其余左对齐；第一列加粗 */
+          return c(v, 1, i === 0 && t.bold0 !== false ? 'lbl' : 'v', al[i] || (i === 0 ? 'center' : 'left'));
+        }),
+      });
     });
     (t.notes || []).forEach(function (x) {
       rows.push({ cells: [c(x, n, 'k')] });
@@ -911,6 +957,8 @@
     return {
       name: t.name,
       cols: t.widths.map(function (w) { return { w: w }; }),
+      /* Excel 的列宽单位是「字符」，和 Word/PDF 的相对比例不是一回事，源表有原值就照抄 */
+      xcols: (t.xw || t.widths).map(function (w) { return { w: w }; }),
       rows: rows,
     };
   }
@@ -926,18 +974,16 @@
 
   /* --- Excel：sheet → xlsx 表格 --- */
 
-  var XL_S = { title: 4, sec: 2, h: 2, lbl: 2, v: 1, c: 1, k: 5 };
-
   function pmXlSheets(sheets) {
     return sheets.map(function (s) {
       return {
         name: s.name,
-        cols: s.cols,
+        cols: s.xcols || s.cols,
         rows: s.rows.map(function (r) {
           return {
             h: r.h,
             cells: r.cells.map(function (x) {
-              return { t: x.t, span: x.span, s: XL_S[x.s] == null ? 1 : XL_S[x.s] };
+              return { t: x.t, span: x.span, s: xlS(x.s, x.a) };
             }),
           };
         }),
@@ -947,12 +993,14 @@
 
   /* --- Word：sheet → docx 表格 --- */
 
+  /* Word 字号取原表：标题 18pt、小节 10pt、表头与正文 9pt、说明 8pt；
+     对齐读单元格自己的 a（原表标签与正文左对齐、表头居中）。 */
   var WD_S = {
-    title: { b: true, sz: 32, cn: '黑体', align: 'center' },
-    sec: { b: true, sz: 22, cn: '黑体', align: 'center' },
+    title: { b: true, sz: 36, cn: '黑体', align: 'center' },
+    sec: { b: true, sz: 20, cn: '黑体', align: 'left' },
     h: { b: true, sz: 18, cn: '黑体', align: 'center' },
-    lbl: { b: true, sz: 18, align: 'center' },
-    v: { sz: 18, align: 'center' },
+    lbl: { b: true, sz: 18, align: 'left' },
+    v: { sz: 18, align: 'left' },
     c: { sz: 18, align: 'center' },
     k: { sz: 16, align: 'left' },
   };
@@ -980,7 +1028,7 @@
             b: st.b,
             sz: st.sz,
             cn: st.cn,
-            align: st.align,
+            align: x.a || st.align,
             valign: 'center',
           };
         });
@@ -995,19 +1043,24 @@
 
   /* --- PDF：sheet → 打印 HTML --- */
 
+  /* 打印用 CSS：字号照原表（标题 18pt / 小节 10pt / 正文 9pt / 说明 8pt），
+     页边距收到 8mm 让版心更宽；行数不多的一页用 is-fill 把表格拉到版心高度，
+     内容少也不至于半页空着。 */
   var PM_PRINT_CSS = [
     '*{box-sizing:border-box}',
     'body{margin:0;font-family:"SimSun","Songti SC",serif;font-size:9pt;color:#000;background:#fff}',
-    'table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 4pt}',
-    'th,td{border:1px solid #000;padding:2pt 2.5pt;font-size:8pt;line-height:1.25;vertical-align:middle;text-align:center;word-break:break-all}',
-    'td.v{text-align:center}',
-    'td.k{text-align:left;font-size:7.5pt;color:#333;border:0;padding:3pt 1pt}',
-    'td.title{border:0;text-align:center;font-family:"SimHei","Heiti SC",sans-serif;font-size:16pt;letter-spacing:2pt;padding:0 0 4pt}',
-    'td.sec{background:#f5f5f7;font-family:"SimHei","Heiti SC",sans-serif;font-weight:700;text-align:left;letter-spacing:.5pt}',
-    'td.h{background:#f5f5f7;font-family:"SimHei","Heiti SC",sans-serif;font-weight:700}',
-    'td.lbl{background:#fafafc;font-weight:700}',
+    'table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0}',
+    'th,td{border:1px solid #000;padding:2.5pt 3pt;font-size:9pt;line-height:1.3;vertical-align:middle;text-align:center;word-break:break-all}',
+    'td.v,td.lbl{text-align:left}',
+    'td.k{border:0;font-size:8pt;color:#222;padding:3pt 1pt;text-align:left}',
+    'td.title{border:0;text-align:center;font-family:"SimHei","Heiti SC",sans-serif;font-size:18pt;font-weight:700;letter-spacing:2pt;padding:0 0 5pt}',
+    'td.sec{background:#f5f5f7;font-family:"SimHei","Heiti SC",sans-serif;font-size:10pt;font-weight:700;text-align:left;letter-spacing:.5pt}',
+    'td.h{background:#f5f5f7;font-family:"SimHei","Heiti SC",sans-serif;font-weight:700;text-align:center}',
+    'td.lbl{font-weight:700}',
     '.pg{page-break-after:always}',
     '.pg:last-child{page-break-after:auto}',
+    '.pg.is-fill{height:281mm}',
+    '.pg.is-fill table{height:100%}',
   ].join('');
 
   function pmPdfHtmlOf(sheets, title) {
@@ -1021,29 +1074,31 @@
             return '<col style="width:' + ((x.w / sum) * 100).toFixed(2) + '%">';
           })
           .join('');
+        /* 行数少（≤34）的一页撑满版心；许可证 39 行本来就接近一页，再拉会溢出 */
+        var fill = s.rows.length <= 34;
         var trs = s.rows
           .map(function (r) {
             return (
               '<tr>' +
               r.cells
                 .map(function (x) {
-                  var cls = x.s === 'title' ? 'title' : x.s === 'sec' ? 'sec' : x.s === 'h' ? 'h' : x.s === 'lbl' ? 'lbl' : x.s === 'k' ? 'k' : 'v';
+                  var cls = x.s === 'title' ? 'title' : x.s === 'sec' ? 'sec' : x.s === 'h' ? 'h' : x.s === 'lbl' ? 'lbl' : x.s === 'k' ? 'k' : x.s === 'c' ? 'c' : 'v';
                   var sp = x.span > 1 ? ' colspan="' + x.span + '"' : '';
-                  var hh = r.h ? ' style="height:' + r.h + 'pt"' : '';
-                  return '<td class="' + cls + '"' + sp + hh + '>' + esc(x.t).replace(/\n/g, '<br>') + '</td>';
+                  var st = (r.h ? 'height:' + r.h + 'pt;' : '') + (x.a ? 'text-align:' + x.a : '');
+                  return '<td class="' + cls + '"' + sp + (st ? ' style="' + st + '"' : '') + '>' + esc(x.t).replace(/\n/g, '<br>') + '</td>';
                 })
                 .join('') +
               '</tr>'
             );
           })
           .join('');
-        return '<div class="pg"><table><colgroup>' + cols + '</colgroup><tbody>' + trs + '</tbody></table></div>';
+        return '<div class="pg' + (fill ? ' is-fill' : '') + '"><table><colgroup>' + cols + '</colgroup><tbody>' + trs + '</tbody></table></div>';
       })
       .join('');
     return (
       '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<title>' + esc(title || '有限空间作业许可证') + '</title><style>' + PM_PRINT_CSS +
-      '@page{size:A4;margin:10mm 9mm}</style></head><body>' +
+      '@page{size:A4;margin:8mm}</style></head><body>' +
       body +
       '</body></html>'
     );
@@ -1051,7 +1106,7 @@
 
   var PG_W = 11906;
   var PG_H = 16838;
-  var MAR = { t: 1021, b: 1021, l: 907, r: 907 };
+  var MAR = { t: 720, b: 720, l: 567, r: 567 };
   var CONTENT_W = PG_W - MAR.l - MAR.r;
 
   var NAV =
@@ -1192,8 +1247,8 @@
       '"/>' +
       borders(opt.border === false ? '' : 'all') +
       '<w:tblLayout w:type="fixed"/>' +
-      '<w:tblCellMar><w:top w:w="28" w:type="dxa"/><w:left w:w="85" w:type="dxa"/>' +
-      '<w:bottom w:w="28" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar>' +
+      '<w:tblCellMar><w:top w:w="14" w:type="dxa"/><w:left w:w="85" w:type="dxa"/>' +
+      '<w:bottom w:w="14" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar>' +
       '</w:tblPr><w:tblGrid>' +
       widths
         .map(function (w) {
@@ -1226,7 +1281,7 @@
         s += '<w:vAlign w:val="' + (c.valign || 'center') + '"/></w:tcPr>';
         if (c.paras) s += c.paras;
         else if (c.text !== undefined) {
-          s += para({ text: c.text, align: c.align || 'center', b: c.b, sz: c.sz, cn: c.cn, line: 260 });
+          s += para({ text: c.text, align: c.align || 'center', b: c.b, sz: c.sz, cn: c.cn, line: 240 });
         } else s += '<w:p/>';
         s += '</w:tc>';
       });
@@ -1741,8 +1796,23 @@ var SVG = function (d) {
       /* --- 作业许可证：按工程分键存一套票（识别台账也按工程，物资台账全工程共用） --- */
       state.permit = { items: [], cur: '' };
 
+      /* 导出内容可选（默认全选）：许可票五张表、速查三张表各自一份勾选，全项目共用 */
+      var EXP_ALL = {
+        permit: ['作业许可证', '过程监护记录', '参数速查', '人员与时效', '审批岗位对照'],
+        refs: ['参数速查', '人员与时效', '审批岗位对照'],
+      };
+      state.expPick = {
+        permit: EXP_ALL.permit.slice(),
+        refs: EXP_ALL.refs.slice(),
+      };
+      /* 标准速查：每张表可折叠，折叠状态也记住 */
+      state.refFold = {};
+      /* 速查单表导出默认跟着菜单上次用的格式走 */
+      var refFmt = 'xlsx';
+
+      /* 作业许可证全项目共用一套（换工程照样看得到、能续开），不再按工程分键 */
       function permitKey() {
-        return PERMIT_PREFIX + pid;
+        return PERMIT;
       }
       function viewOf(key) {
         for (var i = 0; i < VIEWS.length; i += 1) if (VIEWS[i].key === key) return VIEWS[i];
@@ -2067,6 +2137,8 @@ var SVG = function (d) {
             filter: state[l.key].filter,
           };
         });
+        o.expPick = state.expPick;
+        o.refFold = state.refFold;
         return JSON.stringify(o);
       }
 
@@ -2088,14 +2160,23 @@ var SVG = function (d) {
             vis: s.vis !== false,
           });
         });
-        def.forEach(function (d) {
-          if (
-            !out.some(function (x) {
-              return x.k === d.k;
-            })
-          ) {
-            out.push(d);
+        /* 老设置里缺的新列（如 v1.2 加的「部位」）按出厂顺序插回去，
+         别一律堆到末尾——否则用户看到多出一列排在「备注」后面，还得自己拖回来 */
+        def.forEach(function (d, di) {
+          var has = out.some(function (x) {
+            return x.k === d.k;
+          });
+          if (has) return;
+          var at = 0;
+          for (var j = di - 1; j >= 0; j -= 1) {
+            var pi = -1;
+            for (var m = 0; m < out.length; m += 1) if (out[m].k === def[j].k) pi = m;
+            if (pi >= 0) {
+              at = pi + 1;
+              break;
+            }
           }
+          out.splice(at, 0, d);
         });
         return out;
       }
@@ -2110,12 +2191,28 @@ var SVG = function (d) {
           console.warn('有限空间：表格设置解析失败，先按默认设置显示', e);
           return false;
         }
-        return applyCfgObject(o && o.L, 3);
+        return applyCfgObject(o && o.L, 3, o);
       }
 
       /** L:{ident:{cols,sort,filter}}；v<3 是老的列宽默认值，顺手换成新的 */
-      function applyCfgObject(L, v) {
+      function applyCfgObject(L, v, whole) {
         if (!L) return false;
+        if (whole) {
+          if (whole.expPick && typeof whole.expPick === 'object') {
+            ['permit', 'refs'].forEach(function (k) {
+              if (!Array.isArray(whole.expPick[k])) return;
+              state.expPick[k] = whole.expPick[k].filter(function (n) {
+                return (EXP_ALL[k] || []).indexOf(n) >= 0;
+              });
+            });
+          }
+          if (whole.refFold && typeof whole.refFold === 'object') {
+            state.refFold = {};
+            Object.keys(whole.refFold).forEach(function (k) {
+              if (whole.refFold[k]) state.refFold[k] = true;
+            });
+          }
+        }
         LEDGERS.forEach(function (l) {
           var s = L[l.key];
           if (!s) return;
@@ -2342,12 +2439,42 @@ var SVG = function (d) {
         cfgBtn.hidden = !isLedger;
         addBtn.hidden = v.kind === 'refs';
         addBtn.textContent = isLedger ? '＋ 新增' : '＋ 新开一票';
-        menuEl.innerHTML = isLedger
-          ? '<button type="button" data-act="docx">Word（.docx）</button>' +
-            '<button type="button" data-act="pdf">PDF</button>'
-          : '<button type="button" data-act="xlsx">Excel（.xlsx）</button>' +
-            '<button type="button" data-act="docx">Word（.docx）</button>' +
-            '<button type="button" data-act="pdf">PDF</button>';
+        var picks = v.kind === 'permit' || v.kind === 'refs' ? pickHtml(v.kind) : '';
+        menuEl.innerHTML =
+          picks +
+          (isLedger
+            ? '<button type="button" data-act="docx">Word（.docx）</button>' +
+              '<button type="button" data-act="pdf">PDF</button>'
+            : '<button type="button" data-act="xlsx">Excel（.xlsx）</button>' +
+              '<button type="button" data-act="docx">Word（.docx）</button>' +
+              '<button type="button" data-act="pdf">PDF</button>');
+      }
+
+      /* 导出内容可选（默认全选）：勾哪几张就出哪几张，选择记在表格设置里，下次打开还在 */
+      function pickHtml(kind) {
+        var all = EXP_ALL[kind] || [];
+        var on = state.expPick[kind] || [];
+        return (
+          '<div class="ls-menu-hd">导出内容<span>点一下切换</span></div>' +
+          '<div class="ls-menu-picks">' +
+          all
+            .map(function (n) {
+              var k = on.indexOf(n) >= 0;
+              return (
+                '<label class="ls-menu-pick" data-exp-pick="' + esc(n) + '"><input type="checkbox"' +
+                (k ? ' checked' : '') + '><span>' + esc(n) + '</span></label>'
+              );
+            })
+            .join('') +
+          '</div><div class="ls-menu-sep"></div>'
+        );
+      }
+
+      function expPicked(kind) {
+        var all = EXP_ALL[kind] || [];
+        return (state.expPick[kind] || []).filter(function (n) {
+          return all.indexOf(n) >= 0;
+        });
       }
 
       function paint() {
@@ -2489,39 +2616,66 @@ var SVG = function (d) {
         ppickEl = null;
       }
 
-      /** 输入框右侧的小面板：列基础数据里的姓名 + 岗位（班组则给负责人与人数） */
-      function openPpick(btn) {
-        if (ppickEl && ppickEl.__btn === btn) {
-          closePpick();
-          return;
+      /** 下拉数据源：人员 / 班组 / 作业单位 / 有限空间名称 / 部位
+       *  人员带电话（选了自动回填联系电话）；名称带部位（选名称顺手补部位） */
+      function pickSource(kind) {
+        var out = [];
+        if (kind === 'org') {
+          (basic.orgs || []).forEach(function (o) {
+            if (!o || !o.name) return;
+            /* 作业单位＝施工单位与分包；建设、监理、检测、供应这些不是进场干活的主体 */
+            if (o.kind !== '施工' && o.kind !== '分包') return;
+            out.push({ n: o.name, s: [o.kind, o.phone].filter(Boolean).join(' · ') });
+          });
+        } else if (kind === 'space' || kind === 'part') {
+          var seen = {};
+          (state.ident.items || []).forEach(function (r) {
+            var v = String((kind === 'space' ? r.name : r.part) || '').trim();
+            if (!v || seen[v]) return;
+            seen[v] = 1;
+            out.push({
+              n: v,
+              s: kind === 'space' ? String(r.part || '') : String(r.name || ''),
+              fill: kind === 'space' && r.part ? { part: r.part } : null,
+            });
+          });
+        } else if (kind === 'crew') {
+          (basic.crews || []).forEach(function (x) {
+            if (!x || !x.name) return;
+            out.push({
+              n: x.name,
+              s: [x.leader ? '负责人 ' + x.leader : '', x.headcount ? x.headcount + ' 人' : ''].filter(Boolean).join(' · '),
+            });
+          });
+        } else {
+          (basic.persons || []).forEach(function (x) {
+            if (!x || !x.name) return;
+            out.push({ n: x.name, s: [x.role || '', x.phone || ''].filter(Boolean).join(' · '), phone: x.phone || '' });
+          });
         }
-        closePpick();
-        var kind = btn.getAttribute('data-pmpick');
-        var list =
-          kind === 'crew'
-            ? basic.crews.map(function (c) {
-                return {
-                  n: c.name || '',
-                  s: [c.leader ? '负责人 ' + c.leader : '', c.headcount ? c.headcount + ' 人' : '']
-                    .filter(Boolean)
-                    .join(' · '),
-                  phone: c.phone || '',
-                };
-              })
-            : basic.persons.map(function (x) {
-                return { n: x.name || '', s: [x.role || '', x.phone || ''].filter(Boolean).join(' · '), phone: x.phone || '' };
-              });
-        list = list.filter(function (x) {
-          return x.n;
-        });
-        var box = document.createElement('div');
-        box.className = 'ls-ppick';
-        var r = btn.getBoundingClientRect();
-        box.style.left = Math.round(r.left) + 'px';
-        box.style.top = Math.round(r.bottom + 4) + 'px';
-        box.style.width = Math.max(240, Math.round(r.width)) + 'px';
-        box.innerHTML = list.length
-          ? list
+        return out;
+      }
+
+      var PICK_EMPTY = {
+        org: '基础数据里还没有「施工／分包」单位，先去「基础数据 · 参建单位」加一条',
+        crew: '基础数据里还没有班组，先去「基础数据」加班组',
+        space: '识别台账里还没有登记有限空间，先去「识别台账」加一行',
+        part: '识别台账里还没有填「部位」，先补一列再回来选',
+        appr: '基础数据里还没有人员，先去「基础数据 · 人员台账」加人',
+      };
+
+      function paintPpickList(box, q) {
+        var listEl = box.querySelector('[data-ppick-list]');
+        var all = box.__all || [];
+        var kw = String(q || '').trim().toLowerCase();
+        var hit = kw
+          ? all.filter(function (x) {
+              return (x.n + ' ' + (x.s || '')).toLowerCase().indexOf(kw) >= 0;
+            })
+          : all;
+        box.__list = hit;
+        listEl.innerHTML = hit.length
+          ? hit
               .map(function (x, i) {
                 return (
                   '<button type="button" data-ppick="' + i + '"><b>' + esc(x.n) + '</b>' +
@@ -2530,12 +2684,46 @@ var SVG = function (d) {
                 );
               })
               .join('')
-          : '<p class="ls-ppick-empty">基础数据里还没有' + (kind === 'crew' ? '班组' : '人员') + '，先去「基础数据」加人</p>';
+          : '<p class="ls-ppick-empty">' + (all.length ? '没有匹配的项' : esc(box.__empty || '这里还没有数据')) + '</p>';
+      }
+
+      /** 输入框右侧的小面板：先在框里打字，也可以点开列表挑；面板与输入框左沿、宽度对齐 */
+      function openPpick(btn) {
+        if (ppickEl && ppickEl.__btn === btn) {
+          closePpick();
+          return;
+        }
+        closePpick();
+        var kind = btn.getAttribute('data-pmpick');
+        var inp = btn.parentNode ? btn.parentNode.querySelector('input') : null;
+        var all = pickSource(kind);
+        var box = document.createElement('div');
+        box.className = 'ls-ppick';
+        var rect = (inp || btn).getBoundingClientRect();
+        var w = Math.max(260, Math.round(rect.width));
+        var left = Math.round(rect.left);
+        if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w - 8);
+        var below = window.innerHeight - rect.bottom;
+        var top = below > 240 ? Math.round(rect.bottom + 4) : Math.max(8, Math.round(rect.top - 244));
+        box.style.left = left + 'px';
+        box.style.top = top + 'px';
+        box.style.width = w + 'px';
+        box.innerHTML =
+          '<div class="ls-ppick-q"><input type="text" placeholder="输入可筛选，也可以直接手填" aria-label="筛选">' +
+          '<button type="button" data-ppick-close aria-label="关闭">×</button></div>' +
+          '<div class="ls-ppick-list" data-ppick-list></div>';
         document.body.appendChild(box);
-        box.__list = list;
+        box.__all = all;
         box.__kind = kind;
         box.__btn = btn;
+        box.__empty = PICK_EMPTY[kind] || '这里还没有数据';
+        paintPpickList(box, inp ? inp.value : '');
         ppickEl = box;
+        var qi = box.querySelector('.ls-ppick-q input');
+        if (qi) {
+          qi.focus();
+          qi.select();
+        }
       }
 
       function setPmFld(k, v) {
@@ -2543,20 +2731,38 @@ var SVG = function (d) {
         if (i) i.value = v;
       }
 
-      function applyPpick(kind, item) {
+      /** 选中一项：填主字段；人员顺带把电话回填；空间名称顺带补部位 */
+      function applyPpick(kind, item, btn) {
         var p = curPermit();
         if (!p) return;
-        if (kind === 'crew') {
-          p.crew = item.n;
-          setPmFld('crew', item.n);
-        } else {
-          p[kind] = item.n;
-          setPmFld(kind, item.n);
-          if (item.phone) {
-            var pf = kind + 'Phone';
+        if (kind === 'appr') {
+          var ref = btn && btn.getAttribute('data-appr');
+          if (ref && p.appr[ref]) {
+            p.appr[ref].who = item.n;
+            var inp = altEl.querySelector('[data-pmappr="' + ref + '.who"]');
+            if (inp) inp.value = item.n;
+            save();
+            if (ref === 'app4') refreshSt();
+          }
+          return;
+        }
+        var key = kind === 'org' ? 'unit' : kind;
+        p[key] = item.n;
+        setPmFld(key, item.n);
+        if (item.phone) {
+          var pf = kind === 'crew' ? '' : key + 'Phone';
+          if (pf) {
             p[pf] = item.phone;
             setPmFld(pf, item.phone);
           }
+        }
+        if (item.fill) {
+          Object.keys(item.fill).forEach(function (k) {
+            if (!String(p[k] || '').trim() || k === 'part') {
+              p[k] = item.fill[k];
+              setPmFld(k, item.fill[k]);
+            }
+          });
         }
         save();
       }
@@ -2565,15 +2771,41 @@ var SVG = function (d) {
         if (!ppickEl) return;
         var t = ev.target;
         if (ppickEl.contains(t)) {
+          if (t.closest && t.closest('[data-ppick-close]')) {
+            closePpick();
+            return;
+          }
           var b = t.closest && t.closest('[data-ppick]');
           if (b) {
             var item = ppickEl.__list[Number(b.getAttribute('data-ppick'))];
-            if (item) applyPpick(ppickEl.__kind, item);
+            if (item) applyPpick(ppickEl.__kind, item, ppickEl.__btn);
+            closePpick();
           }
-          closePpick();
           return;
         }
         if (!t.closest || !t.closest('[data-pmpick]')) closePpick();
+      });
+
+      document.addEventListener('input', function (ev) {
+        if (!ppickEl) return;
+        var t = ev.target;
+        if (!t || !t.closest || !t.closest('.ls-ppick-q')) return;
+        paintPpickList(ppickEl, t.value);
+      });
+
+      document.addEventListener('keydown', function (ev) {
+        if (!ppickEl) return;
+        var t = ev.target;
+        if (!t || !t.closest || !t.closest('.ls-ppick-q')) return;
+        if (ev.key === 'Escape') {
+          closePpick();
+          ev.preventDefault();
+        } else if (ev.key === 'Enter') {
+          var first = ppickEl.__list && ppickEl.__list[0];
+          if (first) applyPpick(ppickEl.__kind, first, ppickEl.__btn);
+          closePpick();
+          ev.preventDefault();
+        }
       });
 
       function paintAlt() {
@@ -2712,8 +2944,10 @@ var SVG = function (d) {
               '<div class="ls-appr-role"><b>' + esc(a.name) + '</b><span>' + esc(a.role) + '</span>' +
               '<em class="ls-appr-tag">' + esc(a.tag) + '</em></div>' +
               '<div class="ls-appr-in">' +
-              '<input data-pmappr="' + a.k + '.who" value="' + esc(v.who) + '" placeholder="签字人姓名" aria-label="' +
+              '<div class="ls-f-pick"><input data-pmappr="' + a.k + '.who" value="' + esc(v.who) + '" placeholder="签字人姓名（可选可填）" aria-label="' +
               esc(a.name) + '签字人">' +
+              '<button type="button" class="ls-pickbtn" data-pmpick="appr" data-appr="' + a.k +
+              '" aria-label="从人员台账选' + esc(a.name) + '签字人" title="从人员台账选">' + ICON_CHEV + '</button></div>' +
               '<input data-pmappr="' + a.k + '.at" value="' + esc(v.at) + '" placeholder="2026-12-22 09:00" aria-label="' +
               esc(a.name) + '时间">' +
               '</div></div>'
@@ -2778,11 +3012,11 @@ var SVG = function (d) {
             '<div class="ls-grid3">' +
               fld('编号', p.no, 'data-pm="no"', 'YXKJ-20261222-01') +
               fld('项目名称', p.project, 'data-pm="project"', '', 'is-2') +
-              fld('作业单位', p.unit, 'data-pm="unit"', '', 'is-3') +
+              fldPick('作业单位', p.unit, 'data-pm="unit"', '选择或直接输入', 'org') +
               '</div>' +
               '<div class="ls-grid3">' +
-              fld('有限空间名称', p.space, 'data-pm="space"', '如：1#楼东侧污水检查井') +
-              fld('作业部位', p.part, 'data-pm="part"', '如：地下室负二层') +
+              fldPick('有限空间名称', p.space, 'data-pm="space"', '从识别台账选，或直接输入', 'space') +
+              fldPick('作业部位', p.part, 'data-pm="part"', '从识别台账选，或直接输入', 'part') +
               fldPick('作业班组', p.crew, 'data-pm="crew"', '如：土建一班', 'crew') +
               '</div>' +
               '<div class="ls-grid3">' +
@@ -2831,18 +3065,29 @@ var SVG = function (d) {
       }
 
       function paintRefs() {
-        countEl.textContent = '3 张速查表';
+        countEl.textContent = REF_TABLES.length + ' 张速查表';
         altEl.innerHTML =
           '<div class="ls-perm">' +
           REF_TABLES.map(function (t) {
+            var fold = !!state.refFold[t.key];
             var cols = t.widths
               .map(function (w) {
                 return '<col style="width:' + w + '%">';
               })
               .join('');
             return (
-              '<section class="ls-pm-sec"><h3 class="ls-pm-sec-h">' + esc(t.title) + '</h3>' +
-              '<div class="ls-pm-sec-b"><div class="ls-scroll"><table class="ls-mini is-ref">' +
+              '<section class="ls-pm-sec is-refcard' + (fold ? ' is-fold' : '') + '" data-ref="' + esc(t.key) + '">' +
+              '<h3 class="ls-pm-sec-h is-refhead">' +
+              '<button type="button" class="ls-ref-tog" data-ref-fold="' + esc(t.key) + '" aria-expanded="' +
+              (fold ? 'false' : 'true') + '" aria-label="' + (fold ? '展开' : '折叠') + '这张表" title="' +
+              (fold ? '展开' : '折叠') + '">' + (fold ? '▸' : '▾') + '</button>' +
+              '<span class="ls-ref-t">' + esc(t.title) + '</span>' +
+              '<span class="ls-grow"></span>' +
+              '<button type="button" class="ls-btn is-quiet is-sm" data-ref-exp="' + esc(t.key) +
+              '" title="只导出这一张表">导出此表</button>' +
+              '</h3>' +
+              '<div class="ls-pm-sec-b"' + (fold ? ' hidden' : '') + '>' +
+              '<div class="ls-scroll"><table class="ls-mini is-ref">' +
               '<colgroup>' + cols + '</colgroup>' +
               '<thead><tr>' + t.head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead>' +
               '<tbody>' + t.rows.map(function (r) {
@@ -3229,6 +3474,21 @@ var SVG = function (d) {
         menuBtn.setAttribute('aria-expanded', 'false');
       }
 
+      /** 勾选/取消一张要导出的表；选择存进表格设置，下次打开菜单还是这套 */
+      function togglePick(name, on) {
+        var kind = cur === 'permit' ? 'permit' : 'refs';
+        var list = (state.expPick[kind] || []).slice();
+        var i = list.indexOf(name);
+        if (on && i < 0) list.push(name);
+        if (!on && i >= 0) list.splice(i, 1);
+        /* 按出厂顺序存，避免勾选顺序把导出顺序带歪 */
+        state.expPick[kind] = (EXP_ALL[kind] || []).filter(function (n) {
+          return list.indexOf(n) >= 0;
+        });
+        dirtyCfg = true;
+        save();
+      }
+
       function blankRow() {
         var r = { id: uid() };
         curCols().forEach(function (c) {
@@ -3255,6 +3515,26 @@ var SVG = function (d) {
           return;
         }
         var act = t.closest && t.closest('[data-act]');
+        var foldBtn = t.closest && t.closest('[data-ref-fold]');
+        if (foldBtn) {
+          var fk = foldBtn.getAttribute('data-ref-fold');
+          state.refFold[fk] = !state.refFold[fk];
+          dirtyCfg = true;
+          save();
+          paintRefs();
+          return;
+        }
+        var oneBtn = t.closest && t.closest('[data-ref-exp]');
+        if (oneBtn) {
+          exportOneRef(oneBtn.getAttribute('data-ref-exp'));
+          return;
+        }
+        var pk = t.closest && t.closest('[data-exp-pick]');
+        if (pk && !act) {
+          var cb = pk.querySelector('input');
+          togglePick(pk.getAttribute('data-exp-pick'), cb ? cb.checked : false);
+          return;
+        }
         if (!act) {
           if (!t.closest || !t.closest('.ls-menu-wrap')) closeMenu();
           return;
@@ -3344,6 +3624,7 @@ var SVG = function (d) {
           return;
         }
         if (cur === 'refs') {
+          refFmt = fmt;
           exportRefs(fmt);
           return;
         }
@@ -3418,16 +3699,41 @@ var SVG = function (d) {
           say('还没有票据：先点右上「＋ 新开一票」', true);
           return;
         }
+        var picked = expPicked('permit');
+        if (!picked.length) {
+          say('「导出」菜单里一张表都没勾，先勾上要导出的内容', true);
+          return;
+        }
         if (!String(meta.company || '').trim()) {
           say('工程档案里没有施工单位，导出的抬头会缺一项（可先在「基础数据 · 工程档案」补上）', true);
         }
         var info = { project: meta.project, company: meta.company };
         var no = p.no || '未编号';
-        exportSheets('有限空间作业许可证（' + no + '）', '有限空间作业许可证_' + no + '_' + stamp(), pmSheets(p, info), fmt);
+        var sheets = pmSheets(p, info).filter(function (s) {
+          return picked.indexOf(s.name) >= 0;
+        });
+        exportSheets('有限空间作业许可证（' + no + '）', '有限空间作业许可证_' + no + '_' + stamp(), sheets, fmt);
       }
 
       function exportRefs(fmt) {
-        exportSheets('有限空间作业票标准速查', '有限空间作业票标准速查_' + stamp(), REF_TABLES.map(pmRefSheet), fmt);
+        var picked = expPicked('refs');
+        if (!picked.length) {
+          say('「导出」菜单里一张表都没勾，先勾上要导出的内容', true);
+          return;
+        }
+        var sheets = REF_TABLES.map(pmRefSheet).filter(function (s) {
+          return picked.indexOf(s.name) >= 0;
+        });
+        exportSheets('有限空间作业票标准速查', '有限空间作业票标准速查_' + stamp(), sheets, fmt);
+      }
+
+      /** 速查卡片上的「导出此表」：只出这一张，格式跟菜单最后一次用的一致（默认 Excel） */
+      function exportOneRef(key) {
+        var t = REF_TABLES.filter(function (x) {
+          return x.key === key;
+        })[0];
+        if (!t) return;
+        exportSheets('有限空间作业票标准速查 · ' + t.name, '有限空间作业票_' + t.name + '_' + stamp(), [pmRefSheet(t)], refFmt);
       }
 
       /* --- 表格设置弹窗：列显隐、列名、列宽、列顺序、排序、筛选 --- */
@@ -3795,7 +4101,26 @@ var SVG = function (d) {
               return ctx.data
                 .get(permitKey())
                 .then(function (praw) {
-                  applyPermit(praw);
+                  if (praw) {
+                    applyPermit(praw);
+                    return null;
+                  }
+                  /* 老版本：permit/<工程id>。只搬当前工程那份，搬完删旧键，
+                     否则切到第二个工程又会再搬一次，等于把 A 的票复制进共用池 */
+                  return ctx.data.get(PERMIT_PREFIX + pid).then(function (old) {
+                    if (!old) return null;
+                    applyPermit(old);
+                    var n = state.permit.items.length;
+                    return ctx.data
+                      .set(permitKey(), dumpPermit())
+                      .then(function () {
+                        return ctx.data.delete(PERMIT_PREFIX + pid);
+                      })
+                      .then(function () {
+                        if (n) say('作业许可证已改为全项目共用，原有 ' + n + ' 张票已并入');
+                      })
+                      .catch(function () {});
+                  });
                 })
                 .then(function () {
                   return ctx.data.get(CFG);

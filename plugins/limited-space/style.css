@@ -1429,20 +1429,72 @@
   height: 12px;
 }
 
-/* 人员/班组小面板：挂在 body 上，position: fixed 跟着按钮走 */
+/* 人员/班组/单位/空间小面板：挂在 body 上，position: fixed 与输入框左沿对齐 */
 .ls-ppick {
   position: fixed;
   z-index: 60;
-  max-height: 320px;
-  overflow: auto;
-  padding: 4px;
+  overflow: hidden;
+  padding: 0;
   border: 1px solid var(--separator);
   border-radius: var(--radius-md, 12px);
   background: var(--bg-elevated, var(--bg-primary));
   box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.14));
 }
 
-.ls-ppick button {
+/* 顶上那一行：可以直接打字筛选，也可以关掉 */
+.ls-ppick-q {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.ls-ppick-q input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.ls-ppick-q input:focus {
+  outline: none;
+  border-color: var(--system-blue);
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.18);
+}
+
+.ls-ppick-q > button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--label-secondary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ls-ppick-q > button:hover {
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+}
+
+.ls-ppick-list {
+  max-height: 272px;
+  overflow: auto;
+  padding: 4px;
+}
+
+.ls-ppick-list button {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1459,15 +1511,15 @@
   cursor: pointer;
 }
 
-.ls-ppick button:hover {
+.ls-ppick-list button:hover {
   background: var(--bg-tertiary);
 }
 
-.ls-ppick button b {
+.ls-ppick-list button b {
   font-weight: var(--font-weight-medium, 500);
 }
 
-.ls-ppick button span {
+.ls-ppick-list button span {
   font-size: 12px;
   color: var(--label-secondary);
 }
@@ -1503,4 +1555,154 @@
   border-color: var(--system-blue);
   outline: 2px solid var(--system-blue);
   outline-offset: -2px;
+}
+
+/* ---- 导出菜单：先勾内容，再选格式 ---- */
+
+.ls-menu {
+  min-width: 216px;
+  max-height: 72vh;
+  overflow: auto;
+}
+
+.ls-menu-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 4px;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--label-secondary);
+}
+
+.ls-menu-hd span {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--label-tertiary, var(--label-secondary));
+}
+
+.ls-menu-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 2px 4px;
+}
+
+.ls-menu-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 13px;
+  color: var(--label-primary);
+  cursor: pointer;
+}
+
+.ls-menu-pick:hover {
+  background: var(--bg-tertiary);
+}
+
+/* 勾选框自己画：宿主的全局 input 重置会抹掉系统 checkbox 的方框，这里用 appearance:none 重建 */
+.ls-menu-pick input {
+  flex: none;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  position: relative;
+  border: 1px solid var(--separator-strong, rgba(60, 60, 67, 0.36));
+  border-radius: 4px;
+  background: var(--bg-primary, #fff);
+  cursor: pointer;
+  transition: background 120ms var(--ease-out, ease), border-color 120ms var(--ease-out, ease);
+}
+
+.ls-menu-pick input:checked {
+  background: var(--system-blue, #007aff);
+  border-color: var(--system-blue, #007aff);
+}
+
+.ls-menu-pick input:checked::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  width: 4px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.ls-menu-pick input:focus-visible {
+  outline: 2px solid var(--system-blue, #007aff);
+  outline-offset: 2px;
+}
+
+.ls-menu-sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--separator);
+}
+
+/* ---- 标准速查卡片：可折叠 + 单独导出 ---- */
+
+.ls-pm-sec-h.is-refhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ls-ref-tog {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ls-ref-tog:hover {
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+}
+
+.ls-ref-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-pm-sec.is-fold .ls-pm-sec-b {
+  display: none;
+}
+
+.ls-btn.is-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.ls-btn.is-quiet {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--label-secondary);
+}
+
+.ls-btn.is-quiet:hover {
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
 }
