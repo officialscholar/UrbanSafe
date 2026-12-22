@@ -456,6 +456,59 @@
   pointer-events: none;
 }
 
+/* ---- 可选可填的单元格（识别台账「部位」）：输入 + ▾，与日期格同形 ---- */
+
+.ls-cellpick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ls-cellpick-in {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.ls-cellpick-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--label-tertiary, var(--label-secondary));
+  cursor: pointer;
+  transition: background var(--duration-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.ls-cellpick-btn:hover {
+  background: var(--fill-quaternary, rgba(120, 120, 128, 0.12));
+  color: var(--label-primary);
+}
+
+.ls-cellpick-btn:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 1px;
+}
+
+.ls-cellpick-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
 /* ---- 右键向下填充菜单 ---- */
 
 .ls-fill {
@@ -1513,6 +1566,16 @@
 
 .ls-ppick-list button:hover {
   background: var(--bg-tertiary);
+}
+
+/* 当前已选中的那一项：打勾高亮，但列表里其他项照旧都在 */
+.ls-ppick-list button.is-on {
+  background: var(--system-blue-tint, rgba(0, 122, 255, 0.1));
+}
+
+.ls-ppick-list button.is-on b::before {
+  content: '✓ ';
+  color: var(--system-blue, #007aff);
 }
 
 .ls-ppick-list button b {

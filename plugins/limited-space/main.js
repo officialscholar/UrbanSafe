@@ -116,8 +116,9 @@
       note: NOTE_BASIS,
       cols: [
         { k: 'name', label: '有限空间名称', w: 2100, ph: '如：1#楼东侧污水检查井' },
-        /* 部位：许可票里的「作业部位」直接取这一列，一个空间可以有多个部位 */
-        { k: 'part', label: '部位', w: 1400, ph: '如：基坑东侧、地下室负二层' },
+        /* 部位：许可票里的「作业部位」直接取这一列，一个空间可以有多个部位；
+           单元格可选可填 —— ▾ 里给「基础数据 · 部位树」+ 本表已填过的写法 */
+        { k: 'part', label: '部位', w: 1400, kind: 'pick', ph: '如：基坑东侧、地下室负二层' },
         { k: 'type', label: '类型', w: 2050, kind: 'type' },
         { k: 'qty', label: '数量', w: 700, kind: 'num', align: 'center', ph: '1' },
         { k: 'place', label: '位置', w: 1600, ph: '如：地下室负二层' },
@@ -497,8 +498,9 @@
       cols +
       '<sheetData>' + body + '</sheetData>' +
       mc +
-      '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
-      '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>' +
+      '<pageMargins left="0.4" right="0.4" top="0.45" bottom="0.45" header="0.25" footer="0.25"/>' +
+      /* 一表一页：宽度铺满、高度也压到 1 页（打印时 Excel 自动缩放） */
+      '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/>' +
       '</worksheet>'
     );
   }
@@ -1005,8 +1007,33 @@
     k: { sz: 16, align: 'left' },
   };
 
+  /** 估一行在 Word 里的自然高度（twips）：按列宽算能放几个字、折几行，再叠行距与单元格白边。
+      返回的是"接近真实"的估值（字宽按 0.9 倍算，略保守），调用方再按需加余量 */
+  function estRowTwips(cells, marT) {
+    var lh = 0;
+    var pad = (marT == null ? 14 : marT) * 2 + 4;
+    cells.forEach(function (c) {
+      var sz = c.sz || 18;
+      /* 汉字在 Word 里的宽度就是字号本身（twips = 半磅值 × 10），再加 6 给标点避头尾的损耗 */
+      var charW = Math.max(120, sz * 10 + 6);
+      var perLine = Math.max(1, Math.floor((c.w - 170) / charW));
+      var lines = 0;
+      String(c.text == null ? '' : c.text)
+        .split('\n')
+        .forEach(function (seg) {
+          lines += Math.max(1, Math.ceil(seg.length / perLine));
+        });
+      var h = lines * Math.max(200, sz * 13.5) + pad;
+      if (h > lh) lh = h;
+    });
+    return Math.round(lh);
+  }
+
   function pmDocxBody(sheets) {
     var out = '';
+    /* 版心可用高：A4 高 - 上下页边距 - 页脚与分页段落的余量（1000 twips ≈ 1.76cm）。
+       一表一页的判据用 availH，最终行高总和也不超过它 */
+    var availH = PG_H - MAR.t - MAR.b - 1400;
     sheets.forEach(function (s, si) {
       var sum = s.cols.reduce(function (n, x) {
         return n + x.w;
@@ -1014,29 +1041,64 @@
       var widths = s.cols.map(function (x) {
         return Math.round((CONTENT_W * x.w) / sum);
       });
-      var rows = s.rows.map(function (r) {
-        var ci = 0;
-        var cells = r.cells.map(function (x) {
-          var w = 0;
-          for (var i = 0; i < (x.span || 1); i += 1) w += widths[ci + i] || 0;
-          ci += x.span || 1;
-          var st = WD_S[x.s] || WD_S.v;
-          return {
-            w: w,
-            span: x.span || 1,
-            text: x.t,
-            b: st.b,
-            sz: st.sz,
-            cn: st.cn,
-            align: x.a || st.align,
-            valign: 'center',
-          };
+
+      /* 按给定字号缩放与单元格白边生成行；行高取"估值 × 1.1"（略高于内容，避免被内容撑开） */
+      function mkRows(scale, marT) {
+        var rows = s.rows.map(function (r) {
+          var ci = 0;
+          var cells = r.cells.map(function (x) {
+            var w = 0;
+            for (var i = 0; i < (x.span || 1); i += 1) w += widths[ci + i] || 0;
+            ci += x.span || 1;
+            var st = WD_S[x.s] || WD_S.v;
+            return {
+              w: w,
+              span: x.span || 1,
+              text: x.t,
+              b: st.b,
+              sz: Math.max(14, Math.round(st.sz * scale)),
+              cn: st.cn,
+              align: x.a || st.align,
+              valign: 'center',
+            };
+          });
+          return { cells: cells, height: r.h ? Math.round(r.h * 20) : undefined };
         });
-        return { cells: cells, height: r.h ? Math.round(r.h * 20) : undefined };
+        var est = rows.map(function (r) {
+          return Math.max(r.height || 0, Math.round(estRowTwips(r.cells, marT) * 1.1));
+        });
+        return {
+          rows: rows,
+          est: est,
+          total: est.reduce(function (n, h) {
+            return n + h;
+          }, 0),
+        };
+      }
+
+      /* 一表一页：内容放得下就把空白按 85% 均分给各行（撑满）；放不下先收单元格白边、
+         再按面积比小幅缩字号（最低 7.5pt）。Word 的 atLeast 压不动内容，只能靠减字号 */
+      var marT = 14;
+      var scale = 1;
+      var best = mkRows(scale, marT);
+      if (best.total > availH) {
+        marT = 6;
+        best = mkRows(scale, marT);
+      }
+      var guard = 0;
+      while (best.total > availH && guard < 8 && scale > 0.75) {
+        scale = Math.max(0.75, scale * Math.sqrt(availH / best.total) * 0.96);
+        best = mkRows(scale, marT);
+        guard += 1;
+      }
+      var extra =
+        best.total < availH ? Math.floor(((availH - best.total) / Math.max(1, best.rows.length)) * 0.85) : 0;
+      best.rows.forEach(function (r, i) {
+        r.height = best.est[i] + extra;
       });
       out +=
-        (si ? para({ text: '', pageBreak: true }) : '') +
-        table(rows, widths, { align: 'center' });
+        (si ? para({ text: '', pageBreak: true, sz: 2, line: 20, before: 0, after: 0 }) : '') +
+        table(best.rows, widths, { align: 'center', marT: marT, line: 230 });
     });
     return out;
   }
@@ -1074,8 +1136,8 @@
             return '<col style="width:' + ((x.w / sum) * 100).toFixed(2) + '%">';
           })
           .join('');
-        /* 行数少（≤34）的一页撑满版心；许可证 39 行本来就接近一页，再拉会溢出 */
-        var fill = s.rows.length <= 34;
+        /* 一表一页：每页都撑满版心（39 行的许可证一页也放得下，拉满不会溢出） */
+        var fill = true;
         var trs = s.rows
           .map(function (r) {
             return (
@@ -1247,8 +1309,12 @@
       '"/>' +
       borders(opt.border === false ? '' : 'all') +
       '<w:tblLayout w:type="fixed"/>' +
-      '<w:tblCellMar><w:top w:w="14" w:type="dxa"/><w:left w:w="85" w:type="dxa"/>' +
-      '<w:bottom w:w="14" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar>' +
+      '<w:tblCellMar><w:top w:w="' +
+      (opt.marT == null ? 14 : opt.marT) +
+      '" w:type="dxa"/><w:left w:w="85" w:type="dxa"/>' +
+      '<w:bottom w:w="' +
+      (opt.marT == null ? 14 : opt.marT) +
+      '" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar>' +
       '</w:tblPr><w:tblGrid>' +
       widths
         .map(function (w) {
@@ -1281,7 +1347,14 @@
         s += '<w:vAlign w:val="' + (c.valign || 'center') + '"/></w:tcPr>';
         if (c.paras) s += c.paras;
         else if (c.text !== undefined) {
-          s += para({ text: c.text, align: c.align || 'center', b: c.b, sz: c.sz, cn: c.cn, line: 240 });
+          s += para({
+            text: c.text,
+            align: c.align || 'center',
+            b: c.b,
+            sz: c.sz,
+            cn: c.cn,
+            line: opt.line == null ? 240 : opt.line,
+          });
         } else s += '<w:p/>';
         s += '</w:tc>';
       });
@@ -2553,6 +2626,17 @@ var SVG = function (d) {
                       '</button></td>'
                     );
                   }
+                  if (c.kind === 'pick') {
+                    /* 可选可填：既能直接敲，也能点右侧 ▾ 从部位树 / 已填过的写法里挑 */
+                    return (
+                      '<td><div class="ls-cellpick">' +
+                      '<input class="ls-cellpick-in" data-f="' + esc(c.k) + '" value="' + esc(v) +
+                      '" placeholder="' + esc(c.ph) + '" aria-label="' + esc(c.label) + '">' +
+                      '<button type="button" class="ls-cellpick-btn" data-cellpick="' + esc(c.k) +
+                      '" aria-label="选择' + esc(c.label) + '" title="可选可填：从基础数据部位树或已填过的写法里挑">' +
+                      ICON_CHEV + '</button></div></td>'
+                    );
+                  }
                   if (c.kind === 'num') {
                     return (
                       '<td><input class="ls-num" data-f="' + esc(c.k) + '" inputmode="decimal" value="' +
@@ -2594,7 +2678,7 @@ var SVG = function (d) {
       /* ---------------- 作业许可证 / 标准速查：整页渲染 ---------------- */
 
       /* 基础数据：人员、班组用来填票；读不到就退化成手填，不拦流程 */
-      var basic = { persons: [], crews: [], orgs: [] };
+      var basic = { persons: [], crews: [], orgs: [], locations: [] };
 
       function loadBasic() {
         return ctx.api
@@ -2603,10 +2687,35 @@ var SVG = function (d) {
             basic.persons = (d && d.persons) || [];
             basic.crews = (d && d.crews) || [];
             basic.orgs = (d && d.orgs) || [];
+            /* 基础数据 · 部位树（单体 → 楼层 → 部位），与检查记录同一个口径 */
+            basic.locations = (d && d.locations) || [];
           })
           .catch(function () {
             /* 浏览器预览、没开权限：从空开始，手填照样能开票 */
           });
+      }
+
+      /** 部位树拼成「单体 / 楼层 / 部位」的完整路径，最左是最末级；顺带给出末级名称 */
+      function locPaths() {
+        var items = (basic.locations || []).filter(function (x) {
+          return x && String(x.name || '').trim();
+        });
+        var byId = {};
+        items.forEach(function (x) {
+          byId[x.id] = x;
+        });
+        var out = [];
+        items.forEach(function (x) {
+          var chain = [];
+          var cur = x;
+          for (var i = 0; i < 8 && cur; i += 1) {
+            chain.push(String(cur.name || '').trim());
+            cur = cur.parentId ? byId[cur.parentId] : null;
+          }
+          chain.reverse();
+          out.push({ path: chain.join(' / '), leaf: chain[chain.length - 1] || '' });
+        });
+        return out;
       }
 
       var ppickEl = null;
@@ -2635,16 +2744,28 @@ var SVG = function (d) {
             seen[v] = 1;
             out.push({
               n: v,
-              s: kind === 'space' ? String(r.part || '') : String(r.name || ''),
+              s: kind === 'space' ? String(r.part || '') : '识别台账 · ' + String(r.name || ''),
               fill: kind === 'space' && r.part ? { part: r.part } : null,
             });
           });
+          /* 部位还要接上「基础数据 · 部位树」：两个来源合并去重，树路径在前 */
+          if (kind === 'part') {
+            var tree = [];
+            locPaths().forEach(function (p) {
+              if (!p.path || seen[p.path]) return;
+              seen[p.path] = 1;
+              tree.push({ n: p.path, s: '基础数据 · 部位树' });
+            });
+            out = tree.concat(out);
+          }
         } else if (kind === 'crew') {
           (basic.crews || []).forEach(function (x) {
             if (!x || !x.name) return;
             out.push({
               n: x.name,
-              s: [x.leader ? '负责人 ' + x.leader : '', x.headcount ? x.headcount + ' 人' : ''].filter(Boolean).join(' · '),
+              s: [x.leader ? '负责人 ' + x.leader : '', x.phone || '', x.headcount ? x.headcount + ' 人' : '']
+                .filter(Boolean)
+                .join(' · '),
             });
           });
         } else {
@@ -2674,11 +2795,14 @@ var SVG = function (d) {
             })
           : all;
         box.__list = hit;
+        var cur = String(box.__cur || '').trim();
         listEl.innerHTML = hit.length
           ? hit
               .map(function (x, i) {
                 return (
-                  '<button type="button" data-ppick="' + i + '"><b>' + esc(x.n) + '</b>' +
+                  '<button type="button" data-ppick="' + i + '"' +
+                  (cur && x.n === cur ? ' class="is-on"' : '') +
+                  '><b>' + esc(x.n) + '</b>' +
                   (x.s ? '<span>' + esc(x.s) + '</span>' : '') +
                   '</button>'
                 );
@@ -2694,7 +2818,7 @@ var SVG = function (d) {
           return;
         }
         closePpick();
-        var kind = btn.getAttribute('data-pmpick');
+        var kind = btn.getAttribute('data-pmpick') || btn.getAttribute('data-cellpick');
         var inp = btn.parentNode ? btn.parentNode.querySelector('input') : null;
         var all = pickSource(kind);
         var box = document.createElement('div');
@@ -2717,7 +2841,23 @@ var SVG = function (d) {
         box.__kind = kind;
         box.__btn = btn;
         box.__empty = PICK_EMPTY[kind] || '这里还没有数据';
-        paintPpickList(box, inp ? inp.value : '');
+        /* 已选中的那一项只做高亮，不进筛选词 —— 否则再点开只剩它自己，换不了别的 */
+        box.__cur = inp ? inp.value : '';
+        paintPpickList(box, '');
+        /* 面板自己的点击：选一项就填进去并关掉；点 × 关闭。挂在 click 上，
+           不依赖 pointerdown 先后顺序，鼠标、键盘、脚本都能走通 */
+        box.addEventListener('click', function (ev) {
+          var t = ev.target;
+          if (t.closest('[data-ppick-close]')) {
+            closePpick();
+            return;
+          }
+          var b = t.closest('[data-ppick]');
+          if (!b) return;
+          var item = box.__list[Number(b.getAttribute('data-ppick'))];
+          if (item) applyPpick(box.__kind, item, box.__btn);
+          closePpick();
+        });
         ppickEl = box;
         var qi = box.querySelector('.ls-ppick-q input');
         if (qi) {
@@ -2733,6 +2873,19 @@ var SVG = function (d) {
 
       /** 选中一项：填主字段；人员顺带把电话回填；空间名称顺带补部位 */
       function applyPpick(kind, item, btn) {
+        /* 台账单元格里的「部位」：写回这一格并立即落库 */
+        if (btn && btn.hasAttribute('data-cellpick')) {
+          var f = btn.getAttribute('data-cellpick');
+          var cellInp = btn.parentNode ? btn.parentNode.querySelector('input') : null;
+          if (cellInp) cellInp.value = item.n;
+          var tr = btn.closest('tr');
+          var row = tr && rowById(tr.getAttribute('data-id'));
+          if (row) {
+            row[f] = item.n;
+            save();
+          }
+          return;
+        }
         var p = curPermit();
         if (!p) return;
         if (kind === 'appr') {
@@ -2770,20 +2923,9 @@ var SVG = function (d) {
       document.addEventListener('pointerdown', function (ev) {
         if (!ppickEl) return;
         var t = ev.target;
-        if (ppickEl.contains(t)) {
-          if (t.closest && t.closest('[data-ppick-close]')) {
-            closePpick();
-            return;
-          }
-          var b = t.closest && t.closest('[data-ppick]');
-          if (b) {
-            var item = ppickEl.__list[Number(b.getAttribute('data-ppick'))];
-            if (item) applyPpick(ppickEl.__kind, item, ppickEl.__btn);
-            closePpick();
-          }
-          return;
-        }
-        if (!t.closest || !t.closest('[data-pmpick]')) closePpick();
+        /* 面板内部（含选项、关闭键）交给面板自己的 click 处理；点外面才关 */
+        if (ppickEl.contains(t)) return;
+        if (!t.closest || (!t.closest('[data-pmpick]') && !t.closest('[data-cellpick]'))) closePpick();
       });
 
       document.addEventListener('input', function (ev) {
@@ -3278,6 +3420,11 @@ var SVG = function (d) {
 
       bodyEl.addEventListener('click', function (ev) {
         var t = ev.target;
+        var cellPick = t.closest && t.closest('[data-cellpick]');
+        if (cellPick) {
+          openPpick(cellPick);
+          return;
+        }
         var typeBtn = t.closest && t.closest('[data-type]');
         if (typeBtn) {
           var tr = typeBtn.closest('tr');
@@ -3712,7 +3859,13 @@ var SVG = function (d) {
         var sheets = pmSheets(p, info).filter(function (s) {
           return picked.indexOf(s.name) >= 0;
         });
-        exportSheets('有限空间作业许可证（' + no + '）', '有限空间作业许可证_' + no + '_' + stamp(), sheets, fmt);
+        /* 文件名照实际勾选的内容起：全选才叫「作业许可证」，只勾一两张就用那几张的名字 */
+        var full = EXP_ALL.permit;
+        var onlyPermit = picked.length === 1 && picked[0] === '作业许可证';
+        var name = picked.length >= full.length
+          ? '有限空间作业许可证_' + no
+          : (onlyPermit ? '有限空间作业许可证_' + no : '有限空间_' + picked[0] + (picked.length > 1 ? '等' + picked.length + '表' : '') + '_' + no);
+        exportSheets('有限空间作业许可证（' + no + '）· ' + picked.join('、'), name + '_' + stamp(), sheets, fmt);
       }
 
       function exportRefs(fmt) {
@@ -3724,7 +3877,10 @@ var SVG = function (d) {
         var sheets = REF_TABLES.map(pmRefSheet).filter(function (s) {
           return picked.indexOf(s.name) >= 0;
         });
-        exportSheets('有限空间作业票标准速查', '有限空间作业票标准速查_' + stamp(), sheets, fmt);
+        var name = picked.length >= EXP_ALL.refs.length
+          ? '有限空间作业票标准速查'
+          : '有限空间作业票_' + picked[0] + (picked.length > 1 ? '等' + picked.length + '表' : '');
+        exportSheets('有限空间作业票标准速查 · ' + picked.join('、'), name + '_' + stamp(), sheets, fmt);
       }
 
       /** 速查卡片上的「导出此表」：只出这一张，格式跟菜单最后一次用的一致（默认 Excel） */
