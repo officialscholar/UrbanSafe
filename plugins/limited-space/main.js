@@ -404,11 +404,11 @@
     '<fonts count="7">' +
     '<font><sz val="10"/><name val="宋体"/><charset val="134"/></font>' +
     '<font><b/><sz val="10"/><name val="宋体"/><charset val="134"/></font>' +
-    '<font><b/><sz val="18"/><name val="黑体"/><charset val="134"/></font>' +
-    '<font><sz val="9"/><name val="宋体"/><charset val="134"/></font>' +
-    '<font><b/><sz val="9"/><name val="宋体"/><charset val="134"/></font>' +
-    '<font><b/><sz val="10"/><name val="黑体"/><charset val="134"/></font>' +
+    '<font><b/><sz val="16"/><name val="黑体"/><charset val="134"/></font>' +
     '<font><sz val="8"/><name val="宋体"/><charset val="134"/></font>' +
+    '<font><b/><sz val="8"/><name val="宋体"/><charset val="134"/></font>' +
+    '<font><b/><sz val="9"/><name val="黑体"/><charset val="134"/></font>' +
+    '<font><sz val="7"/><name val="宋体"/><charset val="134"/></font>' +
     '</fonts>' +
     '<fills count="3"><fill><patternFill patternType="none"/></fill>' +
     '<fill><patternFill patternType="gray125"/></fill>' +
@@ -452,9 +452,57 @@
     return a === 'center' ? 2 : 1;
   }
 
+  /* A4 纵向 + 页边距（左右 0.4"、上下 0.45"）下的可打印区：宽 537.7pt、高 777pt。
+     Excel 的列宽单位是"字符"（1 字符 ≈ 5.4pt）、行高单位是"磅"。
+     关键：打印时 Excel 按 fitToPage **等比**缩到一页，所以内容的长宽比必须等于版心的长宽比
+     （777/537.7 = 1.445），否则总有一个方向留白。故列宽先定到 XL_TOTW 字符，
+     行高再补到"宽度等比缩放后正好等于版心高"的值。 */
+  var XL_TOTW = 125;
+  var XL_PW = 537.7;
+  var XL_PH = 777;
+
   function xlSheetXml(sh) {
     var merges = [];
     var body = '';
+    var cols0 = sh.cols || [];
+    var sumW = cols0.reduce(function (n, c) {
+      return n + (c.w || 8);
+    }, 0) || 1;
+    /* 列宽等比放大/缩小到 XL_TOTW 字符 */
+    var cw = cols0.map(function (c) {
+      return Math.round(((c.w || 8) * XL_TOTW * 10) / sumW) / 10;
+    });
+    /* 目标行高总和：宽度按 XL_PW 等比缩下去以后，高度正好等于 XL_PH。
+       实测 Excel 的 1 个列宽字符 ≈ 4.9pt（不是 5.4），按 5.4 估会把行高补过头、
+       反被高度限制住缩放，两边都留白 */
+    var widthPt = cw.reduce(function (n, w) {
+      return n + w;
+    }, 0) * 4.9;
+    var targetH = Math.round(XL_PH * (widthPt / XL_PW));
+    /* 每行先按"每列能放几个汉字"估折行数，再定行高；整表不足版心高就把余额均分 */
+    var heights = (sh.rows || []).map(function (r) {
+      if (r.h) return r.h;
+      var ci = 0;
+      var lines = 1;
+      (r.cells || []).forEach(function (c) {
+        var span = c.span || 1;
+        var w = 0;
+        for (var i = 0; i < span; i += 1) w += cw[ci + i] || 10;
+        ci += span;
+        var txt = String(c.t == null ? '' : c.t);
+        var perLine = Math.max(1, Math.floor((w - 1) / 2));
+        var n = 0;
+        txt.split(/\r\n|\r|\n/).forEach(function (seg) {
+          n += Math.max(1, Math.ceil(seg.length / perLine));
+        });
+        if (n > lines) lines = n;
+      });
+      return Math.max(15, lines * 11.5 + 4);
+    });
+    var totalH = heights.reduce(function (n, h) {
+      return n + h;
+    }, 0);
+    var extraH = totalH < targetH ? (targetH - totalH) / Math.max(1, heights.length) : 0;
     (sh.rows || []).forEach(function (r, ri) {
       var rowNo = ri + 1;
       var ci = 0;
@@ -470,16 +518,16 @@
           '</t></is></c>';
         ci += span;
       });
-      body +=
-        '<row r="' + rowNo + '"' + (r.h ? ' ht="' + r.h + '" customHeight="1"' : '') + '>' + cells + '</row>';
+      var ht = Math.round((heights[ri] + extraH) * 10) / 10;
+      body += '<row r="' + rowNo + '" ht="' + ht + '" customHeight="1">' + cells + '</row>';
     });
     var cols = '';
-    if (sh.cols && sh.cols.length) {
+    if (cw.length) {
       cols =
         '<cols>' +
-        sh.cols
-          .map(function (c, i) {
-            return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + c.w + '" customWidth="1"/>';
+        cw
+          .map(function (w, i) {
+            return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>';
           })
           .join('') +
         '</cols>';
@@ -494,12 +542,13 @@
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
       '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
       '<sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>' +
-      '<sheetFormatPr defaultRowHeight="16.5"/>' +
+      '<sheetFormatPr defaultRowHeight="19.5"/>' +
       cols +
       '<sheetData>' + body + '</sheetData>' +
       mc +
+      '<printOptions horizontalCentered="1"/>' +
       '<pageMargins left="0.4" right="0.4" top="0.45" bottom="0.45" header="0.25" footer="0.25"/>' +
-      /* 一表一页：宽度铺满、高度也压到 1 页（打印时 Excel 自动缩放） */
+      /* 一表一页：列宽行高已按版心撑满，fitToPage 只作兜底（打印时 Excel 按需微调） */
       '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/>' +
       '</worksheet>'
     );
