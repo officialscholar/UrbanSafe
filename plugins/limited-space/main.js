@@ -133,7 +133,8 @@
         { k: 'qty', label: '数量', w: 700, kind: 'num', align: 'center', ph: '1' },
         { k: 'place', label: '存放位置', w: 1550, ph: '如：安全部库房' },
         { k: 'owner', label: '责任人', w: 1100, align: 'center', ph: '姓名' },
-        { k: 'date', label: '检查日期', w: 1150, align: 'center', ph: '2026-12-18' },
+        /* kind:date —— 与隐患台账的「复核日期」同一套：可敲可点日历、右键向下批量填充 */
+        { k: 'date', label: '检查日期', w: 1300, kind: 'date', align: 'center', ph: '2026-12-18' },
         { k: 'note', label: '备注', w: 1800, ph: '选填' },
       ],
     },
@@ -778,15 +779,70 @@
     );
   }
 
-  /* ---------------- 界面 ---------------- */
+  /* ---------------- 日期格：与隐患台账的复核日期同一口径 ---------------- */
 
-  var SVG = function (d) {
+/** 今天（本地时区）的 YYYY-MM-DD */
+function todayIso() {
+  var d = new Date();
+  var p = function (v) {
+    return String(v).padStart(2, '0');
+  };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+
+/** YYYY-MM-DD 往后 n 天；一律用 UTC 构造，免得本地时区把 12-31 加一天算成 12-31 */
+function addDays(iso, n) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  var dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  dt.setUTCDate(dt.getUTCDate() + n);
+  return dt.toISOString().slice(0, 10);
+}
+
+/** 把手敲的日期收成 YYYY-MM-DD：认 20261221 / 2026-12-21 / 2026/12/21 / 2026.12.21 / 2026年12月21日。
+ *  返回 null = 看不懂或这天不存在；空串返回 ''（表示清空）。 */
+function normalizeDate(raw) {
+  var s = String(raw == null ? '' : raw).trim();
+  if (!s) return '';
+  var digits = s.replace(/\D/g, '');
+  var y = 0;
+  var mo = 0;
+  var d = 0;
+  var parts = /^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/.exec(s);
+  if (parts) {
+    y = Number(parts[1]);
+    mo = Number(parts[2]);
+    d = Number(parts[3]);
+  } else if (digits.length === 8) {
+    y = Number(digits.slice(0, 4));
+    mo = Number(digits.slice(4, 6));
+    d = Number(digits.slice(6, 8));
+  } else {
+    return null;
+  }
+  if (y < 2000 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  var dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  var p = function (v) {
+    return String(v).padStart(2, '0');
+  };
+  return y + '-' + p(mo) + '-' + p(d);
+}
+
+/* ---------------- 界面 ---------------- */
+
+var SVG = function (d) {
     return (
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" ' +
       'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'
     );
   };
   var ICON_CHEV = SVG('<path d="M6 9.5l6 6 6-6"/>');
+  /* 「检查日期」格右侧的日历按钮，与宿主隐患台账的复核日期同形 */
+  var ICON_CAL = SVG(
+    '<rect x="3.3" y="5" width="17.4" height="15.6" rx="3"/>' +
+      '<path d="M3.3 9.6h17.4M8.2 3.4v3.2M15.8 3.4v3.2"/>'
+  );
   /* 「导出文件夹」用它，与宿主 .chip-btn 的文件夹图标同形 */
   var ICON_FOLDER = SVG(
     '<path d="M3.2 7.1c0-1 .8-1.8 1.8-1.8h4.1c.55 0 1.07.25 1.4.7l1 1.3c.34.44.86.7 1.4.7h6.9c1 0 1.8.8 1.8 1.8v7.6c0 1-.8 1.8-1.8 1.8H5c-1 0-1.8-.8-1.8-1.8V7.1Z"/>'
@@ -1471,6 +1527,23 @@
                       esc(v) + '" placeholder="' + esc(c.ph) + '"></td>'
                     );
                   }
+                  if (c.kind === 'date') {
+                    /* 日期格不走「边打边存」：敲到一半（"2026-1"）不能落库，
+                       只在失焦 / 回车 / 选日历时收成 YYYY-MM-DD 再存。 */
+                    return (
+                      '<td><div class="ls-date">' +
+                      '<input class="ls-date-in" data-fdate="' + esc(c.k) + '" inputmode="numeric" value="' +
+                      esc(v) + '" placeholder="' + esc(c.ph) + '" aria-label="' + esc(c.label) +
+                      '" title="可以直接敲 20261221，也可以点右边的日历选；右键可向下批量填充">' +
+                      '<button type="button" class="ls-date-pick" data-date-pick aria-label="打开日历选日期" title="打开日历">' +
+                      ICON_CAL +
+                      '</button>' +
+                      '<input class="ls-date-native" data-date-native="' + esc(c.k) + '" type="date" tabindex="-1" aria-hidden="true" value="' +
+                      (/^\d{4}-\d{2}-\d{2}$/.test(v) ? esc(v) : '') +
+                      '">' +
+                      '</div></td>'
+                    );
+                  }
                   return (
                     '<td><textarea rows="1" data-f="' + esc(c.k) + '" placeholder="' + esc(c.ph) + '">' +
                     esc(v) +
@@ -1538,6 +1611,175 @@
         }
       });
 
+      /* --- 日期格：失焦 / 回车才收成 YYYY-MM-DD 落库，点日历弹原生选择器，右键向下填充 --- */
+
+      /** 把一个日期框的值规范化后写回行，返回是否写了库 */
+      function commitDate(input) {
+        var f = input.getAttribute('data-fdate');
+        if (!f) return false;
+        var tr = input.closest('tr');
+        var id = tr && tr.getAttribute('data-id');
+        var row = id && rowById(id);
+        if (!row) return false;
+        var n = normalizeDate(input.value);
+        if (n === null) {
+          // 看不懂就别写脏库：退回上一次的值，并告诉用户该怎么写
+          input.value = row[f] == null ? '' : String(row[f]);
+          say('日期没看懂，写成 2026-12-21 或 20261221 都行', true);
+          return false;
+        }
+        input.value = n;
+        if (String(row[f] == null ? '' : row[f]) === n) return false;
+        row[f] = n;
+        save();
+        return true;
+      }
+
+      bodyEl.addEventListener('focusout', function (ev) {
+        var t = ev.target;
+        if (t && t.getAttribute && t.hasAttribute('data-fdate')) commitDate(t);
+      });
+
+      bodyEl.addEventListener('keydown', function (ev) {
+        var t = ev.target;
+        if (!t || !t.getAttribute || !t.hasAttribute('data-fdate')) return;
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          commitDate(t);
+          t.blur();
+        } else if (ev.key === 'Escape') {
+          var tr = t.closest('tr');
+          var row0 = tr && rowById(tr.getAttribute('data-id'));
+          if (row0) t.value = row0[t.getAttribute('data-fdate')] == null ? '' : String(row0[t.getAttribute('data-fdate')]);
+          t.blur();
+        }
+      });
+
+      bodyEl.addEventListener('click', function (ev) {
+        var t = ev.target;
+        var pick = t.closest && t.closest('[data-date-pick]');
+        if (!pick) return;
+        var box = pick.closest('.ls-date');
+        var native = box && box.querySelector('[data-date-native]');
+        if (!native) return;
+        // Chromium 支持 showPicker()，直接弹原生日历；不支持就退回 click()
+        try {
+          if (typeof native.showPicker === 'function') native.showPicker();
+          else native.click();
+        } catch (e) {
+          native.click();
+        }
+      });
+
+      bodyEl.addEventListener('change', function (ev) {
+        var t = ev.target;
+        if (!t || !t.getAttribute || !t.hasAttribute('data-date-native')) return;
+        var v = t.value;
+        if (!v) return;
+        var box = t.closest('.ls-date');
+        var input = box && box.querySelector('[data-fdate]');
+        if (!input) return;
+        input.value = v;
+        commitDate(input);
+      });
+
+      /* --- 右键向下填充：日期每天 +1 / 都用这一天 --- */
+
+      var fillEl = null;
+      var fillKey = '';
+      var fillRowId = '';
+
+      function closeFill() {
+        if (!fillEl) return;
+        fillEl.remove();
+        fillEl = null;
+        document.removeEventListener('mousedown', onFillAway, true);
+        document.removeEventListener('keydown', onFillKey, true);
+      }
+
+      function onFillAway(ev) {
+        if (fillEl && !fillEl.contains(ev.target)) closeFill();
+      }
+
+      function onFillKey(ev) {
+        if (ev.key === 'Escape') closeFill();
+      }
+
+      function openFill(ev, key, rowId) {
+        closeFill();
+        fillKey = key;
+        fillRowId = rowId;
+        fillEl = document.createElement('div');
+        fillEl.className = 'ls-fill';
+        fillEl.setAttribute('role', 'menu');
+        fillEl.setAttribute('aria-label', '向下填充');
+        fillEl.style.left = Math.max(8, Math.min(ev.clientX, window.innerWidth - 236)) + 'px';
+        fillEl.style.top = Math.max(8, Math.min(ev.clientY, window.innerHeight - 96)) + 'px';
+        fillEl.innerHTML =
+          '<button type="button" role="menuitem" data-mode="seq">向下填充 · 日期每天 +1</button>' +
+          '<button type="button" role="menuitem" data-mode="same">向下填充 · 都用这一天</button>';
+        document.body.appendChild(fillEl);
+        fillEl.addEventListener('mousedown', function (e) {
+          e.stopPropagation();
+        });
+        fillEl.addEventListener('click', function (e) {
+          var b = e.target.closest && e.target.closest('[data-mode]');
+          if (!b) return;
+          doFill(b.getAttribute('data-mode'));
+        });
+        // 下一拍再挂「点外面关闭」，否则这次 contextmenu 之后紧跟的 mousedown 会立刻关掉它
+        window.setTimeout(function () {
+          document.addEventListener('mousedown', onFillAway, true);
+          document.addEventListener('keydown', onFillKey, true);
+        }, 0);
+      }
+
+      /** 从这一行往下填：seq = 每天 +1，same = 都用本行这一天。
+       *  走一遍 viewRows，所以「按当前排序、当前筛选」逐行填，与看到的一致。 */
+      function doFill(mode) {
+        var key = fillKey;
+        var startId = fillRowId;
+        closeFill();
+        var rows = viewRows();
+        var at = -1;
+        for (var i = 0; i < rows.length; i += 1) {
+          if (rows[i].id === startId) {
+            at = i;
+            break;
+          }
+        }
+        if (at < 0) return;
+        if (at === rows.length - 1) {
+          say('本行已在最后一条，下面没有可填充的行', true);
+          return;
+        }
+        var base = rows[at];
+        var start = normalizeDate(base[key]) || todayIso();
+        var n = 0;
+        var filled = 0;
+        for (var j = at + 1; j < rows.length; j += 1) {
+          n += 1;
+          var next = mode === 'seq' ? addDays(start, n) : start;
+          var target = rowById(rows[j].id);
+          if (!target) continue;
+          if (String(target[key] == null ? '' : target[key]) === next) continue;
+          target[key] = next;
+          filled += 1;
+        }
+        paint();
+        if (filled) save();
+        say(filled ? '已向下填充检查日期 ' + filled + ' 条' : '下面的检查日期已经是这个值');
+      }
+
+      bodyEl.addEventListener('contextmenu', function (ev) {
+        var t = ev.target;
+        if (!t || !t.getAttribute || !t.hasAttribute('data-fdate')) return;
+        ev.preventDefault();
+        var tr = t.closest('tr');
+        if (!tr) return;
+        openFill(ev, t.getAttribute('data-fdate'), tr.getAttribute('data-id'));
+      });
+
       /* --- 工具栏 --- */
 
       function closeMenu() {
@@ -1559,6 +1801,7 @@
         closePick();
         closeCfg();
         closeMenu();
+        closeFill(); // 填充菜单记的是上一张台账的行，切表先收掉
         paint();
       }
 

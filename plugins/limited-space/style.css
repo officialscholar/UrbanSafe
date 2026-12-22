@@ -396,6 +396,104 @@
   font: inherit;
 }
 
+/* ---- 检查日期格：输入 + 日历按钮（与隐患台账的复核日期同形） ---- */
+
+.ls-date {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ls-date-in {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ls-date-pick {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--label-secondary);
+  cursor: pointer;
+  transition: background var(--duration-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.ls-date-pick:hover {
+  background: var(--fill-quaternary, rgba(120, 120, 128, 0.12));
+  color: var(--label-primary);
+}
+
+.ls-date-pick:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 1px;
+}
+
+.ls-date-pick svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 真正弹原生日历的隐藏框：不占位、不可点，只借它的 showPicker() */
+.ls-date-native {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- 右键向下填充菜单 ---- */
+
+.ls-fill {
+  position: fixed;
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md, 10px);
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-lg, 0 10px 30px rgba(0, 0, 0, 0.18));
+}
+
+.ls-fill button {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  font-size: var(--text-footnote, 13px);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ls-fill button:hover {
+  background: var(--fill-quaternary, rgba(120, 120, 128, 0.12));
+}
+
+.ls-fill button:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -2px;
+}
+
 .ls-del-cell {
   text-align: center;
 }

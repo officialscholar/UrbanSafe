@@ -690,8 +690,13 @@ export default function InspectTool({ projectId }: { projectId: string }) {
     const key = `${kind}-${format}`;
     setExporting(key);
     try {
-      // 导出成功不再弹提示行，成品直接用工具条上的「导出文件夹」去看
-      await api.inspectExport(id, kind, format);
+      const path = await api.inspectExport(id, kind, format);
+      // 导出要有回执：成品落在「导出文件夹」里，光转圈不出声，用户会以为没导出来
+      const name = path.split(/[\\/]/).pop() ?? path;
+      setMessage({
+        tone: 'ok',
+        text: `已导出「${name}」到「导出文件夹」的「检查记录」里`,
+      });
     } catch (e) {
       setMessage({ tone: 'error', text: String(e) });
     } finally {
