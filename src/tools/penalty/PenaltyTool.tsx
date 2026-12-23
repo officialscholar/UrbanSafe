@@ -24,8 +24,19 @@ const nowTime = (): string => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-/** 罚款事由常用写法：点一下作为新的一行带入，再点一下撤掉 */
-const REASON_PRESETS = [
+/* 罚款事由词库：不再写死，用户输入过的自动入库，用得多的排前面
+   - 最多留 20 条，写满后新词挤掉「用得最少、最久没用」的那条
+   - 存在 tool_state（键 reasons），跟库一起备份，重开软件还在
+   - 事由是全工程通用词库，不分工程存 */
+
+/** 词库上限 */
+const REASON_MAX = 20;
+
+/** 一张罚单最多几条事由（与后端 clean_reasons 的 truncate(9) 一致，多的一页放不下） */
+const REASON_PER_DOC = 9;
+
+/** 出厂种子：计数为 0，前面没有实际使用记录时按这个顺序显示，被挤掉时也从这些开始 */
+const REASON_SEED = [
   '高处作业人员未佩戴安全带',
   '进入施工现场未戴安全帽 / 未系帽带',
   '临边、洞口防护缺失未及时恢复',
@@ -37,6 +48,49 @@ const REASON_PRESETS = [
   '脚手架未经验收即投入使用',
   '现场材料堆放混乱，堵塞消防通道',
 ];
+
+interface ReasonPreset {
+  /** 事由正文（不含序号） */
+  text: string;
+  /** 用过几次（每张单据对同一条只计一次） */
+  count: number;
+  /** 最后一次使用时间 YYYY-MM-DD HH:mm */
+  last: string;
+  /** 出厂种子序号：一条都没用过时按这个排，别被打乱 */
+  seed?: number;
+}
+
+/** 排序：用得多的在前，同样多时最近用过的在前，再按出厂顺序，最后按字面 */
+const sortPresets = (list: ReasonPreset[]): ReasonPreset[] =>
+  [...list].sort(
+    (a, b) =>
+      b.count - a.count ||
+      b.last.localeCompare(a.last) ||
+      (a.seed ?? 1e6) - (b.seed ?? 1e6) ||
+      a.text.localeCompare(b.text),
+  );
+
+const stampNow = (): string => `${today()} ${nowTime()}`;
+
+/** 写满 20 条后挤掉最不常用的（在已排好序的列表末尾） */
+const clampPresets = (list: ReasonPreset[]): ReasonPreset[] => sortPresets(list).slice(0, REASON_MAX);
+
+const seedPresets = (): ReasonPreset[] =>
+  REASON_SEED.map((text, i) => ({ text, count: 0, last: '', seed: i }));
+
+/** 去掉行首序号（1、 / 1. / 1) / 1．） */
+const stripNo = (line: string): string => line.replace(/^\s*\d+\s*[、.．)）]\s*/, '').trim();
+
+/** 文本域内容 → 事由数组（去序号、去空行） */
+const parseReasons = (text: string): string[] => text.split('\n').map(stripNo);
+
+/** 事由数组 → 文本域内容（逐行带「1、」序号，与导出件一致） */
+const formatReasons = (list: string[]): string =>
+  list
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .map((r, i) => `${i + 1}、${r}`)
+    .join('\n');
 
 /** 图片统一压成 data URL：照片走 JPEG，Logo 保留 PNG 透明底 */
 async function imageToDataUrl(
@@ -75,20 +129,6 @@ async function imageToDataUrl(
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-/** 常用事由点一下加一行、再点一下把这行撤掉，中间不动的行原样保留 */
-function toggleReasonLine(value: string, line: string): string {
-  const lines = value.split('\n');
-  const at = lines.findIndex((l) => l.trim() === line);
-  if (at >= 0) {
-    return lines
-      .filter((_, i) => i !== at)
-      .join('\n')
-      .replace(/\n+$/, '');
-  }
-  const base = value.replace(/\s+$/, '');
-  return base ? `${base}\n${line}` : line;
 }
 
 /** 最近一张单据：按发生日期 + 编号排序取最新。新单据的单据基础信息默认照它带出。 */
@@ -205,6 +245,99 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
   bootRef.current = boot;
   const savingRef = useRef(false);
 
+  /* ---------------- 罚款事由词库 ---------------- */
+
+  const [presets, setPresets] = useState<ReasonPreset[]>(seedPresets);
+  const presetsRef = useRef(presets);
+  presetsRef.current = presets;
+  /** 词库读回来之前不要回写，免得把库里的换成种子 */
+  const presetsReady = useRef(false);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .uiStateGet('penalty', 'reasons')
+      .then((raw) => {
+        if (!alive) return;
+        const parsed = (() => {
+          try {
+            const v = JSON.parse(raw || '[]');
+            return Array.isArray(v) ? v : [];
+          } catch {
+            return [];
+          }
+        })();
+        const clean: ReasonPreset[] = parsed
+          .filter((p: unknown) => {
+            const t = (p as ReasonPreset | null)?.text;
+            return typeof t === 'string' && t.trim() !== '';
+          })
+          .map((p: ReasonPreset) => ({
+            text: String(p.text).trim(),
+            count: Number.isFinite(Number(p.count)) ? Math.max(0, Number(p.count)) : 0,
+            last: typeof p.last === 'string' ? p.last : '',
+            seed: Number.isFinite(Number(p.seed)) ? Number(p.seed) : undefined,
+          }));
+        // 还没记过：先用出厂种子，等真用过再被逐步替换
+        setPresets(clean.length ? clampPresets(clean) : seedPresets());
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        presetsReady.current = true;
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const persistPresets = useCallback((next: ReasonPreset[]) => {
+    const list = clampPresets(next);
+    setPresets(list);
+    presetsRef.current = list;
+    if (!presetsReady.current) return;
+    void api.uiStateSet('penalty', 'reasons', JSON.stringify(list)).catch(() => undefined);
+  }, []);
+
+  /** 用过就加一次；库里没有就新增 */
+  const bumpPresets = useCallback(
+    (texts: string[]) => {
+      const want = [...new Set(texts.map(stripNo).filter(Boolean))];
+      if (!want.length) return;
+      const map = new Map(presetsRef.current.map((p) => [p.text, { ...p }]));
+      const now = stampNow();
+      want.forEach((t) => {
+        const hit = map.get(t);
+        if (hit) {
+          hit.count += 1;
+          hit.last = now;
+        } else {
+          map.set(t, { text: t, count: 1, last: now });
+        }
+      });
+      persistPresets([...map.values()]);
+    },
+    [persistPresets],
+  );
+
+  /** 输入完就入库：新事由先占位（还没真用出去，先记 1 次） */
+  const rememberPresets = useCallback(
+    (texts: string[]) => {
+      const want = [...new Set(texts.map(stripNo).filter((t) => t.length >= 4))];
+      if (!want.length) return;
+      const known = new Set(presetsRef.current.map((p) => p.text));
+      const fresh = want.filter((t) => !known.has(t));
+      if (!fresh.length) return;
+      const now = stampNow();
+      // 新词接在种子后面排，别让「事由1/事由10」这种按字面乱序
+      const maxSeed = presetsRef.current.reduce((m, p) => Math.max(m, p.seed ?? -1), -1);
+      persistPresets([
+        ...presetsRef.current,
+        ...fresh.map((text, i) => ({ text, count: 1, last: now, seed: maxSeed + 1 + i })),
+      ]);
+    },
+    [persistPresets],
+  );
+
   const applyBoot = useCallback(
     (b: PenaltyBootstrap, keepDraft = false) => {
       setBoot(b);
@@ -307,11 +440,56 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
     return () => window.removeEventListener(OPEN_PENALTY_EVENT, onOpen);
   }, []);
 
-  /** 罚款事由用一个多行输入框，一行一条；导出时仍按行编号 */
-  const reasonText = draft.reasons.join('\n');
+  /* 罚款事由：多行一行一条，行首自动带「1、」序号（与导出件一致）；存库时剥掉序号 */
+  const [reasonText, setReasonTextEditor] = useState(() => formatReasons(draft.reasons));
+  const reasonRef = useRef<HTMLTextAreaElement | null>(null);
+  /** 光标所在行，用来做关键词命中提示 */
+  const [caretLine, setCaretLine] = useState('');
+
+  /** draft.reasons 变了（切单、从隐患台账带出）就按带序号重排；自己打字时两边本就一致，不动它 */
+  useEffect(() => {
+    const fromDraft = draft.reasons.map(stripNo).filter(Boolean).join('\n');
+    const fromEditor = parseReasons(reasonText).filter(Boolean).join('\n');
+    if (fromDraft === fromEditor) return;
+    setReasonTextEditor(formatReasons(draft.reasons));
+  }, [draft.reasons, reasonText]);
+
+  const syncCaretLine = (text: string, pos: number) => {
+    const upto = text.slice(0, Math.max(0, pos));
+    setCaretLine(stripNo(upto.slice(upto.lastIndexOf('\n') + 1)));
+  };
+
   const setReasonText = (v: string) => {
-    setDraft((d) => ({ ...d, reasons: v.split('\n') }));
+    setReasonTextEditor(v);
+    setDraft((d) => ({ ...d, reasons: parseReasons(v) }));
     setDirty(true);
+  };
+
+  /** 输入停顿就入库：新写的事由不用等保存单据 */
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const lines = parseReasons(reasonText).filter(Boolean);
+      if (lines.length) rememberPresets(lines);
+    }, 900);
+    return () => window.clearTimeout(t);
+  }, [reasonText, rememberPresets]);
+
+  /** 关键词命中：当前这一行打到一半，就从词库里找能补全的整条 */
+  const reasonHints = useMemo(() => {
+    const q = caretLine.trim();
+    if (q.length < 3) return [];
+    const onDoc = new Set(parseReasons(reasonText).map((l) => l.trim()));
+    return presets.filter((p) => p.text !== q && !onDoc.has(p.text) && p.text.includes(q)).slice(0, 4);
+  }, [caretLine, presets, reasonText]);
+
+  /** 命中提示点一下：把光标这一行整条换成词库里的，重排序号 */
+  const applyReasonHint = (text: string) => {
+    const pos = reasonRef.current?.selectionStart ?? reasonText.length;
+    const idx = reasonText.slice(0, pos).split('\n').length - 1;
+    const lines = reasonText.split('\n');
+    lines[idx] = text;
+    setReasonText(formatReasons(lines));
+    setCaretLine('');
   };
 
   const filledReasons = draft.reasons.filter((r) => r.trim());
@@ -320,12 +498,17 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
   const canSaveRef = useRef(false);
   canSaveRef.current = canSave;
 
+  /** 一张单对同一条事由只计一次使用（自动保存在反复触发，不能重复计） */
+  const bumpedRef = useRef<Set<string>>(new Set());
+
   /* ---------------- 保存 ---------------- */
 
   const save = useCallback(
     async (silent = false): Promise<Penalty | null> => {
       const snap = draftRef.current;
-      if (!snap.unit.trim() || !snap.reasons.some((r) => r.trim())) {
+      // 库里只存干净的事由（序号由导出件自己编），这里再剥一次兜底
+      const cleanReasons = snap.reasons.map(stripNo).filter(Boolean);
+      if (!snap.unit.trim() || !cleanReasons.length) {
         if (!silent) {
           setMessage({ tone: 'error', text: '填好「责任单位」和「罚款事由」就能保存了' });
         }
@@ -335,10 +518,23 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
       savingRef.current = true;
       setSaving(true);
       try {
-        const saved = await api.penaltySave({ ...snap, projectId, serial: snap.serial.trim() });
+        const saved = await api.penaltySave({
+          ...snap,
+          reasons: cleanReasons,
+          projectId,
+          serial: snap.serial.trim(),
+        });
         setDraft(toInput(saved));
         setDirty(false);
         setSavedAt(nowTime());
+        // 真正用出去才算一次：同一张单同一条事由只记一次
+        const fresh = cleanReasons.filter((t) => {
+          const k = `${saved.serial}\u0000${t}`;
+          if (bumpedRef.current.has(k)) return false;
+          bumpedRef.current.add(k);
+          return true;
+        });
+        if (fresh.length) bumpPresets(fresh);
         setList((prev) => {
           const rest = prev.filter((p) => p.id !== saved.id);
           return [saved, ...rest].sort((a, b) =>
@@ -355,7 +551,7 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
         setSaving(false);
       }
     },
-    [projectId],
+    [projectId, bumpPresets],
   );
 
   /** 输入停顿 0.6 秒自动保存；Ctrl+S 立即保存 */
@@ -811,31 +1007,83 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
               >
                 {presetsOpen ? (
                   <div className="chip-row">
-                    {REASON_PRESETS.map((r) => {
-                      const on = reasonText.split('\n').some((l) => l.trim() === r);
+                    {sortPresets(presets).map((p) => {
+                      const on = reasonText.split('\n').some((l) => stripNo(l) === p.text);
                       return (
                         <button
-                          key={r}
+                          key={p.text}
                           type="button"
                           className={`preset-chip${on ? ' is-on' : ''}`}
                           aria-pressed={on}
+                          title={`用过 ${p.count} 次${p.last ? `，最近 ${p.last}` : ''}`}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setReasonText(toggleReasonLine(reasonText, r))}
+                          onClick={() => {
+                            // 用真值算，不用闭包里的旧文本，避免自动保存回填时点错行
+                            const lines = draftRef.current.reasons.map(stripNo).filter(Boolean);
+                            const at = lines.indexOf(p.text);
+                            if (at >= 0) lines.splice(at, 1);
+                            else lines.push(p.text);
+                            setReasonText(formatReasons(lines));
+                          }}
                         >
-                          {r}
+                          {p.text}
+                          {p.count > 0 ? <span className="preset-chip-count">{p.count}</span> : null}
                         </button>
                       );
                     })}
                   </div>
                 ) : null}
                 <textarea
+                  ref={reasonRef}
                   className="textarea"
                   style={{ minHeight: 116 }}
-                  placeholder="写清违章行为与违反的规定，一行一条"
+                  placeholder="写清违章行为与违反的规定，一行一条；序号自动排"
                   value={reasonText}
-                  onChange={(e) => setReasonText(e.target.value)}
+                  onChange={(e) => {
+                    setReasonText(e.target.value);
+                    syncCaretLine(e.target.value, e.target.selectionStart ?? 0);
+                  }}
+                  onKeyUp={(e) => {
+                    const el = e.currentTarget;
+                    syncCaretLine(el.value, el.selectionStart ?? 0);
+                  }}
+                  onClick={(e) => {
+                    const el = e.currentTarget;
+                    syncCaretLine(el.value, el.selectionStart ?? 0);
+                  }}
+                  onBlur={() => {
+                    // 离开时把序号重排一遍，手删的序号也补回来
+                    const tidy = formatReasons(parseReasons(reasonText));
+                    if (tidy !== reasonText) setReasonText(tidy);
+                    setCaretLine('');
+                  }}
                   aria-label="罚款事由"
                 />
+                {reasonHints.length ? (
+                  <div className="chip-row" style={{ marginTop: 'var(--space-2)' }}>
+                    <span className="preset-hint-label">匹配到</span>
+                    {reasonHints.map((p) => (
+                      <button
+                        key={p.text}
+                        type="button"
+                        className="preset-chip"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => applyReasonHint(p.text)}
+                      >
+                        {p.text}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {filledReasons.length > REASON_PER_DOC ? (
+                  <div
+                    className="preset-hint-label"
+                    style={{ marginTop: 'var(--space-1)' }}
+                    role="status"
+                  >
+                    一张罚单最多 {REASON_PER_DOC} 条事由（一页放得下），多出的不会保存，请另开一张
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

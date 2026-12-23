@@ -1794,6 +1794,13 @@ table.data .btn-sm {
   font-variant-numeric: tabular-nums;
 }
 
+/* 关键词命中提示的「匹配到」小标 */
+.preset-hint-label {
+  align-self: center;
+  font-size: var(--text-caption1);
+  color: var(--label-secondary);
+}
+
 /* ===== 弹层（Sheet） ===== */
 /* 弹窗用 portal 挂到 body 上（见 ui/index.tsx），这里按视口居中并保证内容滚动 */
 .backdrop {

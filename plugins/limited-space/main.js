@@ -511,6 +511,11 @@
           '<c r="' + ref + '" s="' + st + '" t="inlineStr"><is><t xml:space="preserve">' +
           xesc(c.t == null ? '' : c.t) +
           '</t></is></c>';
+        /* 合并区域里的每个格子都要写出来（值空、样式同左上角）：
+           Excel 只按"实际存在的单元格"画边框，缺格子的合并区右边框会被吞掉——用户反馈的"边框缺失"就是这个 */
+        for (var k = 1; k < span; k += 1) {
+          cells += '<c r="' + xlColName(ci + k) + rowNo + '" s="' + st + '"/>';
+        }
         ci += span;
       });
       var ht = Math.round((heights[ri] + extraH) * 10) / 10;
