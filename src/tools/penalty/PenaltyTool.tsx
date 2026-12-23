@@ -75,6 +75,45 @@ const stampNow = (): string => `${today()} ${nowTime()}`;
 /** 写满 20 条后挤掉最不常用的（在已排好序的列表末尾） */
 const clampPresets = (list: ReasonPreset[]): ReasonPreset[] => sortPresets(list).slice(0, REASON_MAX);
 
+/** 去掉收尾标点，用来判断"是不是同一条" */
+const coreOf = (t: string): string => t.replace(/[，,。.；;、\s]+$/, '');
+
+/** 结尾挂着拼音（如「作业人员现场流动xi'yan」「作业人员xian'c」）——输入法没上屏的中间态，不进词库 */
+const isImeFragment = (t: string): boolean => /[a-zA-Z][a-zA-Z']*$/.test(t) && /[a-zA-Z]{2,}/.test(t);
+
+/**
+ * 词库归一：每次写入前都跑一遍，保证库里只有"整条写完"的事由。
+ * 1. 收尾标点不同视为同一条，次数合并；
+ * 2. 短的那条是另一条的前缀、且自己没被真正用过（≤1 次）→ 是打字中间态，丢掉；
+ * 3. 结尾是拼音的丢掉。
+ */
+const normalizePresets = (list: ReasonPreset[]): ReasonPreset[] => {
+  const merged: ReasonPreset[] = [];
+  list.forEach((p) => {
+    const text = p.text.trim();
+    if (!text) return;
+    const hit = merged.find((q) => coreOf(q.text) === coreOf(text));
+    if (hit) {
+      hit.count += p.count;
+      if (p.last > hit.last) hit.last = p.last;
+      // 保留不带收尾标点的写法
+      if (coreOf(text) === text && coreOf(hit.text) !== hit.text) hit.text = text;
+      return;
+    }
+    merged.push({ ...p, text });
+  });
+  return merged.filter((p) => {
+    // 真用过（≥2 次）就留着，不再当拼音残留
+    if (p.count <= 1 && isImeFragment(p.text)) return false;
+    // 出厂种子不参与折叠（它本来就是一条完整事由），只有后加的词才可能是打字中间态
+    if (p.seed !== undefined) return true;
+    const fragment = merged.some(
+      (q) => q !== p && q.text.length > p.text.length && q.text.startsWith(p.text),
+    );
+    return !(fragment && p.count <= 1);
+  });
+};
+
 const seedPresets = (): ReasonPreset[] =>
   REASON_SEED.map((text, i) => ({ text, count: 0, last: '', seed: i }));
 
@@ -279,7 +318,15 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
             seed: Number.isFinite(Number(p.seed)) ? Number(p.seed) : undefined,
           }));
         // 还没记过：先用出厂种子，等真用过再被逐步替换
-        setPresets(clean.length ? clampPresets(clean) : seedPresets());
+        const list = clean.length ? clampPresets(normalizePresets(clean)) : seedPresets();
+        setPresets(list);
+        presetsRef.current = list;
+        // 老库里有打字中间态（「作业」「作业人员现场liu」之类），读出来顺手清一次并回写
+        if (clean.length && JSON.stringify(list) !== JSON.stringify(clean)) {
+          void api
+            .uiStateSet('penalty', 'reasons', JSON.stringify(list))
+            .catch(() => undefined);
+        }
       })
       .catch(() => undefined)
       .finally(() => {
@@ -291,7 +338,7 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
   }, []);
 
   const persistPresets = useCallback((next: ReasonPreset[]) => {
-    const list = clampPresets(next);
+    const list = clampPresets(normalizePresets(next));
     setPresets(list);
     presetsRef.current = list;
     if (!presetsReady.current) return;
@@ -319,10 +366,12 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
     [persistPresets],
   );
 
-  /** 输入完就入库：新事由先占位（还没真用出去，先记 1 次） */
+  /** 入库：只在「这一行写完了」时调（失焦 / 保存单据），打字过程中不记 */
   const rememberPresets = useCallback(
     (texts: string[]) => {
-      const want = [...new Set(texts.map(stripNo).filter((t) => t.length >= 4))];
+      const want = [
+        ...new Set(texts.map(stripNo).filter((t) => t.length >= 4 && !isImeFragment(t))),
+      ];
       if (!want.length) return;
       const known = new Set(presetsRef.current.map((p) => p.text));
       const fresh = want.filter((t) => !known.has(t));
@@ -465,14 +514,8 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
     setDirty(true);
   };
 
-  /** 输入停顿就入库：新写的事由不用等保存单据 */
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const lines = parseReasons(reasonText).filter(Boolean);
-      if (lines.length) rememberPresets(lines);
-    }, 900);
-    return () => window.clearTimeout(t);
-  }, [reasonText, rememberPresets]);
+  /** 输入法还在拼（没上屏）时不要动词库，否则会把「作业人员现场liu」这种中间态存进去 */
+  const composingRef = useRef(false);
 
   /** 关键词命中：当前这一行打到一半，就从词库里找能补全的整条 */
   const reasonHints = useMemo(() => {
@@ -527,14 +570,17 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
         setDraft(toInput(saved));
         setDirty(false);
         setSavedAt(nowTime());
-        // 真正用出去才算一次：同一张单同一条事由只记一次
-        const fresh = cleanReasons.filter((t) => {
-          const k = `${saved.serial}\u0000${t}`;
-          if (bumpedRef.current.has(k)) return false;
-          bumpedRef.current.add(k);
-          return true;
-        });
-        if (fresh.length) bumpPresets(fresh);
+        // 只有"人点保存"才算真用出去一次；自动保存每 0.6 秒跑一次，
+// 那时候用户可能还在打字，把半截内容当预设入库是最脏的
+        if (!silent) {
+          const fresh = cleanReasons.filter((t) => {
+            const k = `${saved.serial}\u0000${t}`;
+            if (bumpedRef.current.has(k)) return false;
+            bumpedRef.current.add(k);
+            return true;
+          });
+          if (fresh.length) bumpPresets(fresh);
+        }
         setList((prev) => {
           const rest = prev.filter((p) => p.id !== saved.id);
           return [saved, ...rest].sort((a, b) =>
@@ -1053,9 +1099,21 @@ export default function PenaltyTool({ projectId }: { projectId: string }) {
                   }}
                   onBlur={() => {
                     // 离开时把序号重排一遍，手删的序号也补回来
-                    const tidy = formatReasons(parseReasons(reasonText));
-                    if (tidy !== reasonText) setReasonText(tidy);
+                    const cur = reasonRef.current?.value ?? reasonText;
+                    const tidy = formatReasons(parseReasons(cur));
+                    if (tidy !== cur) setReasonText(tidy);
                     setCaretLine('');
+                    // 这一行写完了才入词库：打字过程中（尤其拼音没上屏时）一律不记，
+                    // 否则「作业 / 作业人员现场 / 作业人员现场流动」会被攒成一堆半截预设
+                    const wasComposing = composingRef.current;
+                    composingRef.current = false;
+                    if (!wasComposing) rememberPresets(parseReasons(tidy));
+                  }}
+                  onCompositionStart={() => {
+                    composingRef.current = true;
+                  }}
+                  onCompositionEnd={() => {
+                    composingRef.current = false;
                   }}
                   aria-label="罚款事由"
                 />
