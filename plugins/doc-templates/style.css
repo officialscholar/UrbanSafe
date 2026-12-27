@@ -1,0 +1,609 @@
+/* 资料模板 —— 插件样式
+ * 颜色 / 字号 / 间距全部取宿主变量，浅色、深色、彩色三套主题自动跟着换；
+ * 不在组件里判断主题，也不写死任何色值（窗口阴影除外，和知识合集同规格）。
+ */
+
+.tpl {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 380px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-card);
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font-family: var(--font-system);
+}
+
+/* ---------------- 工具条（32px 控件，与宿主一致） ---------------- */
+
+.tpl-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--bg-secondary);
+}
+
+.tpl-q {
+  flex: none;
+  width: 240px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.tpl-q::placeholder {
+  color: var(--label-quaternary);
+}
+
+.tpl-q:focus-visible {
+  border-color: var(--system-blue);
+  box-shadow: 0 0 0 3px var(--fill-quaternary);
+}
+
+.tpl-stat {
+  display: inline-flex;
+  flex: 1;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--label-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tpl-warn {
+  color: var(--system-orange);
+}
+
+.tpl-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--separator-opaque);
+  border-radius: 999px;
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform 100ms var(--ease-out), background 160ms var(--ease-out);
+}
+
+.tpl-btn:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+}
+
+.tpl-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.tpl-btn:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 2px;
+}
+
+.tpl-btn.is-primary {
+  border-color: transparent;
+  background: var(--system-blue);
+  color: #fff;
+}
+
+.tpl-btn.is-primary:hover:not(:disabled) {
+  background: var(--system-blue);
+  filter: brightness(1.06);
+}
+
+.tpl-btn.is-danger {
+  border-color: transparent;
+  background: rgba(255, 59, 48, 0.12);
+  color: var(--system-red);
+}
+
+/* ---------------- 两栏骨架 ---------------- */
+
+.tpl-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.tpl-tree {
+  flex: none;
+  width: 380px;
+  min-width: 260px;
+  padding: 6px 8px 16px;
+  overflow-y: auto;
+  border-right: 1px solid var(--separator);
+  background: var(--bg-secondary);
+}
+
+.tpl-detail {
+  flex: 1;
+  min-width: 0;
+  padding: 24px clamp(20px, 2.2vw, 44px) 40px;
+  overflow-y: auto;
+}
+
+.tpl-grp {
+  padding: 12px 8px 4px;
+  color: var(--label-tertiary);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.tpl-tip {
+  margin: 20px 8px;
+  color: var(--label-tertiary);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* ---------------- 分类行（= 磁盘上的文件夹） ---------------- */
+
+.tpl-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--label-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: background 160ms var(--ease-out);
+}
+
+.tpl-fold:hover {
+  background: var(--fill-quaternary);
+}
+
+.tpl-fold:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -2px;
+}
+
+/* 小三角：展开朝下、折起朝右 */
+.tpl-fold-c {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  border-left: 4.5px solid currentColor;
+  opacity: 0.7;
+  transform: rotate(90deg);
+  transition: transform 200ms var(--ease-out);
+}
+
+.tpl-fold.is-closed .tpl-fold-c {
+  transform: rotate(0deg);
+}
+
+.tpl-fold-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 590;
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tpl-fold-k {
+  flex: none;
+  color: var(--label-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- 文件行 ---------------- */
+
+.tpl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 160ms var(--ease-out);
+}
+
+.tpl-row:hover {
+  background: var(--fill-quaternary);
+}
+
+.tpl-row.is-on {
+  background: var(--fill-secondary);
+}
+
+.tpl-row:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -2px;
+}
+
+/* 扩展名角标：24px 方块，类型分组只影响配色 */
+.tpl-ext {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.tpl-ext.is-lg {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.tpl-ext.is-doc {
+  background: rgba(0, 122, 255, 0.14);
+  color: var(--system-blue);
+}
+
+.tpl-ext.is-sheet {
+  background: rgba(52, 199, 89, 0.16);
+  color: var(--system-green);
+}
+
+.tpl-ext.is-deck {
+  background: rgba(255, 149, 0, 0.16);
+  color: var(--system-orange);
+}
+
+.tpl-ext.is-pdf {
+  background: rgba(255, 59, 48, 0.14);
+  color: var(--system-red);
+}
+
+.tpl-ext.is-img {
+  background: rgba(175, 82, 222, 0.16);
+  color: var(--label-primary);
+}
+
+.tpl-ext.is-cad {
+  background: rgba(162, 132, 94, 0.18);
+  color: var(--label-primary);
+}
+
+.tpl-ext.is-zip,
+.tpl-ext.is-other {
+  background: var(--fill-tertiary);
+  color: var(--label-secondary);
+}
+
+.tpl-row-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tpl-row-n i {
+  color: var(--label-tertiary);
+  font-style: normal;
+  font-size: 11.5px;
+}
+
+.tpl-row.is-on .tpl-row-n {
+  font-weight: 600;
+}
+
+.tpl-row-m {
+  flex: none;
+  color: var(--label-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tpl-row-t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--label-primary);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tpl-row-note {
+  flex: none;
+  color: var(--label-tertiary);
+  font-size: 11px;
+}
+
+/* 行内动作：默认隐到悬停 / 键盘聚焦才出来 */
+.tpl-row-act {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 140ms var(--ease-out);
+}
+
+.tpl-row:hover .tpl-row-act,
+.tpl-fold:hover .tpl-row-act,
+.tpl-row:focus-within .tpl-row-act,
+.tpl-fold:focus-within .tpl-row-act,
+.tpl-row.is-on .tpl-row-act,
+.tpl-row.is-del .tpl-row-act {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tpl-row-act {
+    opacity: 1;
+  }
+}
+
+.tpl-row-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+.tpl-row-btn:hover {
+  background: var(--fill-tertiary);
+  color: var(--label-primary);
+}
+
+.tpl-row-btn:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -2px;
+}
+
+.tpl-row-btn.is-danger:hover {
+  background: rgba(255, 59, 48, 0.14);
+  color: var(--system-red);
+}
+
+/* 行内的文字按钮（删除确认用），32px 也能点得准 */
+.tpl-row.is-del .tpl-row-btn {
+  width: auto;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--separator-opaque);
+  background: var(--bg-primary);
+  font-size: 12px;
+}
+
+.tpl-row.is-del .tpl-row-btn.is-danger {
+  border-color: transparent;
+  background: rgba(255, 59, 48, 0.12);
+  color: var(--system-red);
+}
+
+/* ---------------- 行内改名 ---------------- */
+
+.tpl-in {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--system-blue);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--fill-quaternary);
+}
+
+.tpl-in-ext {
+  flex: none;
+  color: var(--label-tertiary);
+  font-size: 11.5px;
+}
+
+/* ---------------- 右栏：详情 / 空态 ---------------- */
+
+.tpl-card {
+  max-width: 720px;
+}
+
+.tpl-card-t {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tpl-card-s {
+  margin: 0 0 16px;
+  max-width: 60ch;
+  color: var(--label-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.tpl-card-n {
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--separator);
+  color: var(--label-tertiary);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.tpl-card code,
+.tpl-path code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--fill-tertiary);
+  color: var(--label-primary);
+  font-family: var(--font-mono, ui-monospace, "SF Mono", Consolas, monospace);
+  font-size: 11.5px;
+  user-select: text;
+}
+
+.tpl-steps {
+  margin: 0 0 18px;
+  padding-left: 20px;
+  color: var(--label-secondary);
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.tpl-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.tpl-path code {
+  padding: 5px 9px;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.tpl-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.tpl-hero-t {
+  min-width: 0;
+}
+
+.tpl-hero-n {
+  margin: 0 0 3px;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  word-break: break-all;
+  user-select: text;
+}
+
+.tpl-hero-s {
+  margin: 0;
+  color: var(--label-tertiary);
+  font-size: 11.5px;
+}
+
+.tpl-kv {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 10px 14px;
+  margin: 0 0 22px;
+  padding: 14px 16px;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  font-size: 12.5px;
+}
+
+.tpl-kv dt {
+  color: var(--label-tertiary);
+}
+
+.tpl-kv dd {
+  margin: 0;
+  color: var(--label-primary);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+.tpl-card-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------------- 轻提示 ---------------- */
+
+.tpl-toast {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 5;
+  max-width: 72%;
+  padding: 8px 14px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  color: var(--label-primary);
+  font-size: 12.5px;
+  line-height: 1.4;
+  transform: translateX(-50%);
+}
+
+.tpl-toast[hidden] {
+  display: none;
+}
+
+/* ---------------- 窄窗 ---------------- */
+
+@media (max-width: 880px) {
+  .tpl-tree {
+    width: 300px;
+    min-width: 220px;
+  }
+
+  .tpl-q {
+    width: 160px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tpl-btn,
+  .tpl-row,
+  .tpl-fold,
+  .tpl-fold-c,
+  .tpl-row-act {
+    transition: none;
+  }
+}

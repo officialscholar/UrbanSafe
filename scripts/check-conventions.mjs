@@ -182,7 +182,7 @@ const lineOf = (text, index) => text.slice(0, index).split('\n').length;
  *     插件自己在 style.css 里跟；高度只许 28 / 32（mini / 常规），
  *     出现 36 / 40 / 44 就是又长回去了——工具条看起来会参差。 */
 {
-  const BAR_SEL = /(\.(ls|proc|dl|kb|rl)-(bar|btn|chip|dir|search|toolbar)|\.risk-lite (button|input|select)|\bproc-dir\b|\bdl-dir\b)/;
+  const BAR_SEL = /(\.(ls|proc|dl|kb|rl|tpl)-(bar|btn|chip|dir|search|toolbar)|\.tpl-q\b|\.risk-lite (button|input|select)|\bproc-dir\b|\bdl-dir\b)/;
   /* 图标 svg / 箭头是 14px 的正常尺寸，不算控件高度 */
   const SKIP_SEL = /svg|chev|caret|icon/;
   const ALLOWED = new Set([28, 32]);

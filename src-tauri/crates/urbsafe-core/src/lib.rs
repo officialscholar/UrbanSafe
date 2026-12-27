@@ -27,6 +27,7 @@ pub mod penaltydoc;
 pub mod penaltypdf;
 pub mod plugin;
 pub mod repo;
+pub mod tpl;
 pub mod xlsx;
 
 pub use db::{

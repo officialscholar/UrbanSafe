@@ -41,6 +41,7 @@ import type {
   SafetyLogInput,
   PluginListResult,
   KbScanResult,
+  TplScanResult,
   PluginEntry,
   HazardWorkBootstrap,
   HazardWorkDef,
@@ -217,6 +218,36 @@ export const api = {
     isTauri()
       ? invokeCore<string>('kb_rename_folder', { from, to })
       : Promise.reject(new Error('浏览器预览无法重命名知识库文件夹')),
+
+  /* 资料模板：程序目录 `资料模板\` 下的文件，只列不预览；由插件「资料模板」渲染 */
+  tplScan: (): Promise<TplScanResult> =>
+    isTauri()
+      ? invokeCore<TplScanResult>('tpl_scan')
+      : Promise.resolve({ dir: '资料模板', exists: false, files: [], folders: [], problems: [] }),
+
+  /** 打开资料模板根目录（不存在时宿主先建） */
+  tplOpenDir: (): Promise<string> =>
+    isTauri()
+      ? invokeCore<string>('tpl_open_dir')
+      : Promise.reject(new Error('浏览器预览无法打开资料模板目录')),
+
+  /** 在资源管理器里定位一个模板文件（文件夹则直接打开它） */
+  tplReveal: (path: string): Promise<string> =>
+    isTauri()
+      ? invokeCore<string>('tpl_reveal', { path })
+      : Promise.reject(new Error('浏览器预览无法打开所在目录')),
+
+  /** 文件 / 文件夹改名（只改名字，不挪位置），返回改名后的相对路径 */
+  tplRename: (from: string, to: string): Promise<string> =>
+    isTauri()
+      ? invokeCore<string>('tpl_rename', { from, to })
+      : Promise.reject(new Error('浏览器预览无法重命名模板')),
+
+  /** 删除文件 / 文件夹（宿主挪进 `_已删除\`），返回挪过去后的相对路径 */
+  tplDelete: (path: string, stamp: string): Promise<string> =>
+    isTauri()
+      ? invokeCore<string>('tpl_delete', { path, stamp })
+      : Promise.reject(new Error('浏览器预览无法删除模板')),
 
   pluginDataGet: (plugin: string, key: string): Promise<string | null> =>
     isTauri()

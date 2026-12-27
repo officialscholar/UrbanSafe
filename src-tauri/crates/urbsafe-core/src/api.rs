@@ -83,6 +83,11 @@ pub const COMMANDS: &[CmdSpec] = &[
     spec!("open_kb_dir", false, "", "知识库目录（无界面时只返回路径）"),
     spec!("kb_scan", false, "", "知识库：程序目录 knowledge\\ 下的 markdown（只读）"),
     spec!("kb_rename_folder", true, "from, to", "知识库：给 knowledge 下的文件夹改名（分类改名）"),
+    spec!("tpl_scan", false, "", "资料模板：程序目录 资料模板\\ 下的文件与分类（只列不预览）"),
+    spec!("tpl_open_dir", false, "", "资料模板目录（不存在就先建）"),
+    spec!("tpl_reveal", false, "path", "资料模板：在资源管理器里定位一个文件/文件夹"),
+    spec!("tpl_rename", true, "from, to", "资料模板：给文件或文件夹改名"),
+    spec!("tpl_delete", true, "path, stamp", "资料模板：删除文件/文件夹（挪进 _已删除）"),
     spec!("basic_data", false, "", "基础数据全量视图"),
     spec!("project_save", true, "input", "新建/修改工程，并设为当前工程"),
     spec!("project_list", false, "", "工程清单"),
@@ -925,6 +930,41 @@ pub fn dispatch(ctx: &Ctx<'_>, name: &str, args: &Value) -> Result<Value, String
             let from = req_str(args, "from")?;
             let to = req_str(args, "to")?;
             Ok(Value::String(crate::kb::rename_folder(db, &from, &to)?))
+        }
+        "tpl_scan" => json_of(crate::tpl::scan(db)),
+        "tpl_open_dir" => {
+            let dir = crate::tpl::ensure_dir(db)?;
+            Ok(Value::String(open_dir(&dir, ctx.headless, "资料模板目录")?))
+        }
+        "tpl_reveal" => {
+            let rel = req_str(args, "path")?;
+            let abs = crate::tpl::abs_of(db, &rel)?;
+            if !abs.exists() {
+                return Err(format!("找不到「{rel}」（可能已被改名或删除）"));
+            }
+            if abs.is_dir() {
+                return Ok(Value::String(open_dir(&abs, ctx.headless, "资料模板分类")?));
+            }
+            // 文件：`explorer /select,<路径>` 会打开所在文件夹并选中它。
+            // 路径里可能有空格与中文，所以整串作为一个参数传，不加引号（explorer 认裸路径）。
+            let shown = shown_path(&abs);
+            if !ctx.headless {
+                std::process::Command::new("explorer.exe")
+                    .arg(format!("/select,{shown}"))
+                    .spawn()
+                    .map_err(|e| format!("打开所在文件夹失败：{e}"))?;
+            }
+            Ok(Value::String(shown))
+        }
+        "tpl_rename" => {
+            let from = req_str(args, "from")?;
+            let to = req_str(args, "to")?;
+            Ok(Value::String(crate::tpl::rename(db, &from, &to)?))
+        }
+        "tpl_delete" => {
+            let path = req_str(args, "path")?;
+            let stamp = opt_str(args, "stamp").unwrap_or_default();
+            Ok(Value::String(crate::tpl::delete(db, &path, &stamp)?))
         }
         "media_data_url" => {
             let path = req_str(args, "path")?;

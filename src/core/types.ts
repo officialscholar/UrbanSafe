@@ -83,6 +83,40 @@ export interface KbScanResult {
   problems: KbProblem[];
 }
 
+/* ---------- 资料模板（程序目录 资料模板\ 下的文件，只列不预览） ---------- */
+
+export interface TplFile {
+  /** 相对 资料模板 的路径，稳定标识（正斜杠） */
+  id: string;
+  /** 完整文件名（带扩展名） */
+  name: string;
+  /** 去掉扩展名的主名，改名输入框用 */
+  stem: string;
+  /** 小写扩展名（不含点），无扩展名为空串 */
+  ext: string;
+  /** 所在子目录，根目录为 "" */
+  folder: string;
+  rel: string;
+  size: number;
+  /** 修改时间（毫秒） */
+  mtime: number;
+}
+
+export interface TplProblem {
+  file: string;
+  message: string;
+}
+
+export interface TplScanResult {
+  /** 实际扫描的目录绝对路径 */
+  dir: string;
+  exists: boolean;
+  files: TplFile[];
+  /** 子目录相对路径（正斜杠），空文件夹也列出来 */
+  folders: string[];
+  problems: TplProblem[];
+}
+
 export interface Project {
   id: string;
   name: string;

@@ -366,6 +366,56 @@ fn kb_rename_folder(
     )
 }
 
+/* ============================ 资料模板（只列，不预览） ============================ */
+
+/// 扫一遍程序目录 `资料模板\`：分类（子文件夹）与文件清单，文件类型不限。
+#[tauri::command(async)]
+fn tpl_scan(state: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
+    run_api(&state, "tpl_scan", serde_json::json!({}))
+}
+
+/// 打开资料模板根目录（不存在先建）
+#[tauri::command(async)]
+fn tpl_open_dir(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    run_api(&state, "tpl_open_dir", serde_json::json!({}))
+        .and_then(|v| v.as_str().map(|s| s.to_string()).ok_or_else(|| "目录不可用".to_string()))
+}
+
+/// 在资源管理器里定位一个模板文件 / 打开一个分类文件夹
+#[tauri::command(async)]
+fn tpl_reveal(state: tauri::State<'_, AppState>, path: String) -> Result<String, String> {
+    run_api(&state, "tpl_reveal", serde_json::json!({ "path": path }))
+        .and_then(|v| v.as_str().map(|s| s.to_string()).ok_or_else(|| "路径不可用".to_string()))
+}
+
+/// 文件 / 文件夹改名（只改名字，不挪位置）
+#[tauri::command(async)]
+fn tpl_rename(
+    state: tauri::State<'_, AppState>,
+    from: String,
+    to: String,
+) -> Result<serde_json::Value, String> {
+    run_api(
+        &state,
+        "tpl_rename",
+        serde_json::json!({ "from": from, "to": to }),
+    )
+}
+
+/// 删除 = 挪进 `_已删除\`，返回挪过去后的相对路径
+#[tauri::command(async)]
+fn tpl_delete(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    stamp: Option<String>,
+) -> Result<serde_json::Value, String> {
+    run_api(
+        &state,
+        "tpl_delete",
+        serde_json::json!({ "path": path, "stamp": stamp.unwrap_or_default() }),
+    )
+}
+
 /* ============================ 基础数据 ============================ */
 
 #[tauri::command(async)]
@@ -1326,6 +1376,11 @@ fn main() {
             kb_scan,
             open_kb_dir,
             kb_rename_folder,
+            tpl_scan,
+            tpl_open_dir,
+            tpl_reveal,
+            tpl_rename,
+            tpl_delete,
             db_path,
             db_stamp,
             db_version,
