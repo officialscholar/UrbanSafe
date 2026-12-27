@@ -4,6 +4,7 @@
  */
 
 .kb {
+  position: relative;
   display: flex;
   height: 100%;
   min-height: 360px;
@@ -70,6 +71,141 @@
   letter-spacing: 0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 分类行（= knowledge 里的文件夹名）：可折叠、悬停出「改名」 */
+.kb-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--label-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: background 160ms var(--ease-out);
+}
+
+.kb-fold:hover {
+  background: var(--fill-quaternary);
+}
+
+.kb-fold:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: -2px;
+}
+
+/* 小三角：展开朝下、折起朝右，只靠 transform 转，不换字形 */
+.kb-fold-c {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  border-left: 4.5px solid currentColor;
+  opacity: 0.7;
+  transform: rotate(90deg);
+  transition: transform 200ms var(--ease-out);
+}
+
+.kb-fold.is-closed .kb-fold-c {
+  transform: rotate(0deg);
+}
+
+.kb-fold-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 590;
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-fold-k {
+  flex: none;
+  color: var(--label-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-fold-ed {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 160ms var(--ease-out), background 160ms var(--ease-out);
+}
+
+.kb-fold:hover .kb-fold-ed,
+.kb-fold:focus-within .kb-fold-ed {
+  opacity: 1;
+}
+
+.kb-fold-ed:hover {
+  background: var(--fill-secondary);
+  color: var(--label-primary);
+}
+
+.kb-fold-ed:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 0;
+  opacity: 1;
+}
+
+/* 行内改名：回车或失焦提交，Esc 还原 */
+.kb-fold-in {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--system-blue);
+  border-radius: 6px;
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 590;
+  outline: none;
+}
+
+/* 改名请求在路上：整棵树暂时不接点击，避免连改两次 */
+.kb-tree.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* 一条轻提示（改名失败、版本太老之类），不弹系统对话框 */
+.kb-toast {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 5;
+  max-width: 72%;
+  padding: 8px 14px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  color: var(--label-primary);
+  font-size: 12.5px;
+  line-height: 1.4;
+  transform: translateX(-50%);
+}
+
+.kb-toast[hidden] {
+  display: none;
 }
 
 .kb-item {

@@ -1,8 +1,10 @@
 /* 知识合集 —— UrbanSafe 插件：把程序目录 knowledge\ 下的 markdown 当资料架读
  *
- * 定位：**只读**。文档放在程序目录 `knowledge\` 里（或 `data\knowledge\`），
- * 重开软件就在导航「工作台 → 知识合集」里看到；这里不提供任何编辑、保存、重命名，
- * 复制靠选中文字或「复制全文」。
+ * 定位：**正文只读，目录可整理**。文档放在程序目录 `knowledge\` 里（或 `data\knowledge\`），
+ * 重开软件就在导航「工作台 → 知识合集」里看到。左栏按 knowledge 的**文件夹**分组成分类
+ * （分类名就是磁盘上的文件夹名），可以折叠；改分类名 = 由宿主真改磁盘文件夹名
+ * （插件自己碰不到文件系统，改名走宿主命令 `kb_rename_folder`）。
+ * 文档正文仍然不提供编辑、保存，复制靠选中文字或「复制全文」。
  *
  * 数据来自宿主命令 `kb_scan`（urbsafe-core/src/kb.rs）：插件拿不到文件系统，
  * 由宿主扫目录、把正文一次性交过来。所以这里不需要、也不允许自己拼路径读盘。
@@ -18,6 +20,9 @@
   var LAST_KEY = 'last';
   /* 上次读到哪：localStorage 同步、即时可用，是主；plugin_kv 再存一份备着 */
   var LS_KEY = 'kb-docs:last';
+  /* 折起了哪些分类（文件夹路径数组）：同样 localStorage 主、plugin_kv 备 */
+  var FOLD_KEY = 'collapsed';
+  var LS_FOLD = 'kb-docs:collapsed';
   var CHECK = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/;
 
   /* ============================ 小工具 ============================ */
@@ -482,7 +487,8 @@
         '    <div class="kb-read" data-read></div>' +
         '    <aside class="kb-toc" data-toc hidden aria-label="文档目录"></aside>' +
         '  </div>' +
-        '</section>';
+        '</section>' +
+        '<div class="kb-toast" data-toast hidden role="status" aria-live="polite"></div>';
       el.appendChild(root);
 
       var qEl = root.querySelector('[data-q]');
@@ -495,16 +501,67 @@
       var tocEl = root.querySelector('[data-toc]');
 
       var docs = [];
+      var folders = [];
       var dir = '';
       var cur = null;
       var query = '';
       var lastId = '';
+      /* 折起的分类（文件夹相对路径 → true）；默认全展开 */
+      var collapsed = readCollapsed();
+      /* 正在改名的分类路径（空串 = 没有在改名） */
+      var renaming = '';
+      /* 改名请求在路上：挡住回车/失焦/重复点击带来的第二次提交 */
+      var renameBusy = false;
       try {
         lastId = window.localStorage.getItem(LS_KEY) || '';
       } catch (e) {
         lastId = '';
       }
       var alive = true;
+
+      /* --- 折起状态：localStorage 主存，plugin_kv 备份（换机器/清缓存后能接上） --- */
+      function readCollapsed() {
+        var out = {};
+        try {
+          var raw = window.localStorage.getItem(LS_FOLD) || '';
+          JSON.parse(raw || '[]').forEach(function (p) {
+            if (p) out[String(p)] = true;
+          });
+        } catch (e) {
+          /* 读不出来就全展开 */
+        }
+        return out;
+      }
+
+      function saveCollapsed() {
+        var arr = Object.keys(collapsed).filter(function (k) {
+          return collapsed[k];
+        });
+        try {
+          window.localStorage.setItem(LS_FOLD, JSON.stringify(arr));
+        } catch (e) {
+          /* 存不上只影响下次展开状态 */
+        }
+        if (!data || typeof data.set !== 'function') return;
+        try {
+          Promise.resolve(data.set(FOLD_KEY, JSON.stringify(arr))).catch(function () {});
+        } catch (e) {
+          /* 同上 */
+        }
+      }
+
+      /** 一条轻提示：改名失败、权限没开都靠它说清楚，不弹系统对话框 */
+      var toastTimer = 0;
+      function toast(msg) {
+        var box = root.querySelector('[data-toast]');
+        if (!box) return;
+        box.textContent = msg;
+        box.hidden = false;
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(function () {
+          box.hidden = true;
+        }, 3200);
+      }
 
       /** 记下「上次读到哪」：localStorage 主存，plugin_kv 备份 */
       function saveLast(id) {
@@ -539,12 +596,98 @@
       fit();
       window.addEventListener('resize', fit);
 
+      /* --- 左栏：折叠与改名 --- */
+
+      function toggleFold(path) {
+        if (!path) return;
+        if (collapsed[path]) delete collapsed[path];
+        else collapsed[path] = true;
+        saveCollapsed();
+        renderTree();
+      }
+
+      function startRename(path) {
+        if (renameBusy || !path) return;
+        renaming = path;
+        renderTree();
+      }
+
+      function cancelRename() {
+        renaming = '';
+        renderTree();
+      }
+
+      /**
+       * 提交改名：真改磁盘文件夹名的是宿主（`kb_rename_folder`），插件只把新旧名字递过去。
+       * 只改最后一段（同一父目录），所以改完文档的相对路径前缀变化是确定的，
+       * 顺手把「上次读到哪」和折起状态里的旧前缀换成新的，别让阅读位置错位。
+       */
+      function commitRename(input) {
+        // 同一次改名只发一次请求：回车、失焦、重复点击都可能同时触发
+        if (renameBusy) return;
+        var from = input.getAttribute('data-renaming') || '';
+        var val = String(input.value || '').trim();
+        var cut = from.lastIndexOf('/');
+        var parent = cut >= 0 ? from.slice(0, cut + 1) : '';
+        var to = parent + val;
+        if (!from) {
+          cancelRename();
+          return;
+        }
+        if (!val || val === from.slice(cut + 1)) {
+          cancelRename();
+          return;
+        }
+        if (typeof api.kbRenameFolder !== 'function') {
+          toast('当前软件版本不支持改分类名，请更新 UrbanSafe');
+          return;
+        }
+        renameBusy = true;
+        renaming = '';
+        renderTree();
+        treeEl.classList.add('is-busy');
+        Promise.resolve(api.kbRenameFolder(from, to))
+          .then(function (res) {
+            remapPath(from, typeof res === 'string' && res ? res : to);
+            toast('已改名为「' + val + '」');
+          })
+          .catch(function (e) {
+            toast(e && e.message ? e.message : String(e));
+          })
+          .then(function () {
+            renameBusy = false;
+            treeEl.classList.remove('is-busy');
+            if (alive) load(false);
+          });
+      }
+
+      /** 改名后把旧前缀换成新的：记住的文档、折起分类都跟着走 */
+      function remapPath(from, to) {
+        function f(p) {
+          if (!p) return p;
+          if (p === from) return to;
+          if (p.indexOf(from + '/') === 0) return to + p.slice(from.length);
+          return p;
+        }
+        cur = null;
+        lastId = f(lastId);
+        saveLast(lastId);
+        var next = {};
+        Object.keys(collapsed).forEach(function (k) {
+          if (collapsed[k]) next[f(k)] = true;
+        });
+        collapsed = next;
+        saveCollapsed();
+      }
+
       /* --- 左栏：目录 --- */
-      function itemHtml(d, extra) {
+      function itemHtml(d, extra, depth) {
         var on = cur && cur.id === d.id;
+        var pad = 10 + Math.max(0, Number(depth) || 0) * 12;
         return (
           '<button type="button" class="kb-item' + (on ? ' is-on' : '') +
           '" data-doc="' + esc(d.id) + '"' + (on ? ' aria-current="true"' : '') +
+          ' style="padding-left:' + pad + 'px"' +
           ' title="' + esc(d.rel) + '">' +
           '<span class="kb-item-n">' + esc(d.name) + '</span>' +
           (extra || '<span class="kb-item-m">' + esc(fmtTime(d.mtime) || fmtSize(d.size)) + '</span>') +
@@ -586,32 +729,17 @@
           });
         }
 
-        if (!hitName.length && !hitText.length) {
+        if (!hitName.length && !hitText.length && !folders.length) {
           treeEl.innerHTML = '<p class="kb-tip">' + (docs.length ? '没有匹配的内容' : '暂无文档') + '</p>';
           return;
         }
 
         var html = '';
-        // 没搜索时按文件夹分组；搜索时先列文件名命中，再列正文命中
+        // 没搜索时按文件夹树分组；搜索时先列文件名命中，再列正文命中（不折叠、不显示分类）
         if (!q) {
-          var groups = {};
-          hitName.forEach(function (d) {
-            (groups[d.folder || ''] = groups[d.folder || ''] || []).push(d);
-          });
-          Object.keys(groups)
-            .sort(function (a, b) {
-              if (!a) return -1;
-              if (!b) return 1;
-              return a.localeCompare(b, 'zh');
-            })
-            .forEach(function (folder) {
-              if (folder) {
-                html += '<div class="kb-grp" title="' + esc(folder) + '">' + esc(folder) + '</div>';
-              }
-              groups[folder].forEach(function (d) {
-                html += itemHtml(d);
-              });
-            });
+          var rootNode = buildTree();
+          html = nodeHtml(rootNode, true);
+          if (!html) html = '<p class="kb-tip">暂无文档</p>';
         } else {
           if (hitName.length) {
             html += '<div class="kb-grp">文档 ' + hitName.length + '</div>';
@@ -627,6 +755,96 @@
           }
         }
         treeEl.innerHTML = html;
+        // 正在改名的分类：把输入框挂上去、全选原名，回车或失焦提交，Esc 还原
+        var ren = renaming ? treeEl.querySelector('[data-renaming]') : null;
+        if (ren) {
+          ren.focus();
+          ren.select();
+          ren.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              commitRename(ren);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              cancelRename();
+            }
+          });
+          // 失焦也要提交（和台账行内改名同规矩），但取消/提交之后输入框会被换掉，
+          // 那时 renaming 已经不是它了，不能再提交一次
+          ren.addEventListener('blur', function () {
+            if (!ren.isConnected) return;
+            if (renaming !== ren.getAttribute('data-renaming')) return;
+            commitRename(ren);
+          });
+        }
+      }
+
+      /** knowledge 的文件夹树：目录名就是分类名，只带自己名下的文档 */
+      function buildTree() {
+        var rootNode = { path: '', name: '', depth: 0, kids: {}, docs: [], total: 0 };
+        function ensure(path) {
+          if (!path) return rootNode;
+          var segs = String(path).split('/');
+          var node = rootNode;
+          var acc = '';
+          for (var i = 0; i < segs.length; i++) {
+            acc = acc ? acc + '/' + segs[i] : segs[i];
+            if (!node.kids[segs[i]]) {
+              node.kids[segs[i]] = { path: acc, name: segs[i], depth: i + 1, kids: {}, docs: [], total: 0 };
+            }
+            node = node.kids[segs[i]];
+          }
+          return node;
+        }
+        folders.forEach(function (p) {
+          if (p) ensure(p);
+        });
+        docs.forEach(function (d) {
+          ensure(d.folder).docs.push(d);
+        });
+        (function sum(node) {
+          var n = node.docs.length;
+          Object.keys(node.kids).forEach(function (k) {
+            n += sum(node.kids[k]);
+          });
+          node.total = n;
+          return n;
+        })(rootNode);
+        return rootNode;
+      }
+
+      /** 一层节点：先自己的文档（分类折叠时一起藏起来），再子分类 */
+      function nodeHtml(node, isRoot) {
+        var out = '';
+        var closed = !isRoot && !!collapsed[node.path];
+        node.docs.forEach(function (d) {
+          out += itemHtml(d, null, node.depth);
+        });
+        Object.keys(node.kids)
+          .sort(function (a, b) {
+            return a.localeCompare(b, 'zh');
+          })
+          .forEach(function (k) {
+            var kid = node.kids[k];
+            var pad = 8 + Math.max(0, kid.depth - 1) * 12;
+            out +=
+              '<div class="kb-fold' + (collapsed[kid.path] ? ' is-closed' : '') +
+              '" data-fold="' + esc(kid.path) + '" role="button" tabindex="0"' +
+              ' aria-expanded="' + (collapsed[kid.path] ? 'false' : 'true') + '"' +
+              ' style="padding-left:' + pad + 'px" title="' + esc(kid.path) + '">' +
+              '<span class="kb-fold-c" aria-hidden="true"></span>' +
+              (renaming === kid.path
+                ? '<input type="text" class="kb-fold-in" data-renaming="' + esc(kid.path) + '" value="' + esc(kid.name) + '" aria-label="分类名" />'
+                : '<span class="kb-fold-n">' + esc(kid.name) + '</span>' +
+                  '<span class="kb-fold-k">' + kid.total + '</span>' +
+                  '<button type="button" class="kb-fold-ed" data-rename="' + esc(kid.path) + '"' +
+                  ' title="重命名分类（改的是 knowledge 里这个文件夹的名字）" aria-label="重命名分类">✎</button>') +
+              '</div>';
+            // 折起的分类连同它下面的文档、子分类一起藏起来（判断的是子节点自己的状态）
+            if (!collapsed[kid.path]) out += nodeHtml(kid, false);          });
+        return out;
       }
 
       function renderFoot() {
@@ -637,6 +855,7 @@
         var probs = (root.__problems || []).length;
         footEl.innerHTML =
           '<span>共 ' + docs.length + ' 篇</span>' +
+          (folders.length ? '<span>' + folders.length + ' 个分类</span>' : '') +
           (probs ? '<span class="kb-warn" title="' + esc(root.__problems.join('\n')) + '">' + probs + ' 篇未加载</span>' : '');
       }
 
@@ -719,10 +938,19 @@
       /* --- 扫描 --- */
       function applyScan(res) {
         docs = (res && res.docs) || [];
+        folders = (res && res.folders) || [];
         dir = (res && res.dir) || 'knowledge';
         root.__problems = ((res && res.problems) || []).map(function (p) {
           return (p.file || '') + '：' + (p.message || '');
         });
+        // 老版本宿主只给文档、不给目录清单：那就从文档的 folder 反推，分类照样能折叠
+        if (!folders.length && docs.length) {
+          var seen = {};
+          docs.forEach(function (d) {
+            if (d.folder) seen[d.folder] = true;
+          });
+          folders = Object.keys(seen);
+        }
         // 搜索预计算：文件名一份、正文一份小写副本（全库正文上限 8 MB，够用）
         docs.forEach(function (d) {
           d.__name = (d.name + ' ' + d.rel).toLowerCase();
@@ -787,6 +1015,19 @@
 
       function onClick(ev) {
         var t = ev.target;
+        // 改分类名：按钮单独拦住，别让它冒泡成「折叠/展开」
+        var ed = t.closest ? t.closest('[data-rename]') : null;
+        if (ed) {
+          ev.stopPropagation();
+          startRename(ed.getAttribute('data-rename'));
+          return;
+        }
+        if (t.hasAttribute && t.hasAttribute('data-renaming')) return;
+        var fold = t.closest ? t.closest('[data-fold]') : null;
+        if (fold) {
+          toggleFold(fold.getAttribute('data-fold'));
+          return;
+        }
         var go = t.closest ? t.closest('[data-goto]') : null;
         if (go) {
           gotoHeading(go.getAttribute('data-goto'));
@@ -839,17 +1080,53 @@
         inputTimer = window.setTimeout(renderTree, 90);
       }
 
+      /** 键盘也能折叠：分类行是 role=button，回车/空格都算点一下（输入框里不算） */
+      function onTreeKey(ev) {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        var t = ev.target;
+        if (t && t.tagName === 'INPUT') return;
+        var fold = t && t.closest ? t.closest('[data-fold]') : null;
+        if (!fold) return;
+        ev.preventDefault();
+        toggleFold(fold.getAttribute('data-fold'));
+      }
+
       function boot() {
+        var get = data && typeof data.get === 'function' ? data.get.bind(data) : null;
         var pre = Promise.resolve();
         // localStorage 里没有（第一次用、或换了机器），才去问 plugin_kv
-        if (!lastId && data && typeof data.get === 'function') {
-          pre = Promise.resolve(data.get(LAST_KEY))
+        if (!lastId && get) {
+          pre = Promise.resolve(get(LAST_KEY))
             .then(function (v) {
               if (alive && typeof v === 'string' && v) lastId = v;
             })
             .catch(function () {
               /* 记不住上次也没关系 */
             });
+        }
+        var foldInLs = false;
+        try {
+          foldInLs = !!window.localStorage.getItem(LS_FOLD);
+        } catch (e) {
+          foldInLs = false;
+        }
+        if (!foldInLs && get) {
+          pre = pre.then(function () {
+            return Promise.resolve(get(FOLD_KEY))
+              .then(function (v) {
+                if (!alive || typeof v !== 'string' || !v) return;
+                try {
+                  JSON.parse(v).forEach(function (p) {
+                    if (p) collapsed[String(p)] = true;
+                  });
+                } catch (e) {
+                  /* 存坏了就当全展开 */
+                }
+              })
+              .catch(function () {
+                /* 折起状态丢了不影响读文档 */
+              });
+          });
         }
         return pre.then(function () {
           if (alive) load(false);
@@ -858,15 +1135,18 @@
 
       root.addEventListener('click', onClick);
       qEl.addEventListener('input', onInput);
+      treeEl.addEventListener('keydown', onTreeKey);
 
       boot();
 
       return function () {
         alive = false;
         window.clearTimeout(inputTimer);
+        window.clearTimeout(toastTimer);
         window.removeEventListener('resize', fit);
         root.removeEventListener('click', onClick);
         qEl.removeEventListener('input', onInput);
+        treeEl.removeEventListener('keydown', onTreeKey);
       };
     },
   });

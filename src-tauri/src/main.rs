@@ -352,6 +352,20 @@ fn open_kb_dir(state: tauri::State<'_, AppState>) -> Result<String, String> {
     urbsafe_core::api::open_kb_dir(&state.db_path, false)
 }
 
+/// 知识库文件夹改名（「知识合集」左栏里改分类名 = 真改磁盘文件夹名）
+#[tauri::command(async)]
+fn kb_rename_folder(
+    state: tauri::State<'_, AppState>,
+    from: String,
+    to: String,
+) -> Result<serde_json::Value, String> {
+    run_api(
+        &state,
+        "kb_rename_folder",
+        serde_json::json!({ "from": from, "to": to }),
+    )
+}
+
 /* ============================ 基础数据 ============================ */
 
 #[tauri::command(async)]
@@ -1311,6 +1325,7 @@ fn main() {
             open_exports_dir,
             kb_scan,
             open_kb_dir,
+            kb_rename_folder,
             db_path,
             db_stamp,
             db_version,

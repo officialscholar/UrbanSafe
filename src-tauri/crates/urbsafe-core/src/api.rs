@@ -82,6 +82,7 @@ pub const COMMANDS: &[CmdSpec] = &[
     spec!("open_exports_dir", false, "", "导出根目录（无界面时只返回路径）"),
     spec!("open_kb_dir", false, "", "知识库目录（无界面时只返回路径）"),
     spec!("kb_scan", false, "", "知识库：程序目录 knowledge\\ 下的 markdown（只读）"),
+    spec!("kb_rename_folder", true, "from, to", "知识库：给 knowledge 下的文件夹改名（分类改名）"),
     spec!("basic_data", false, "", "基础数据全量视图"),
     spec!("project_save", true, "input", "新建/修改工程，并设为当前工程"),
     spec!("project_list", false, "", "工程清单"),
@@ -920,6 +921,11 @@ pub fn dispatch(ctx: &Ctx<'_>, name: &str, args: &Value) -> Result<Value, String
             Ok(Value::String(shown))
         }
         "kb_scan" => json_of(crate::kb::scan(db)),
+        "kb_rename_folder" => {
+            let from = req_str(args, "from")?;
+            let to = req_str(args, "to")?;
+            Ok(Value::String(crate::kb::rename_folder(db, &from, &to)?))
+        }
         "media_data_url" => {
             let path = req_str(args, "path")?;
             let url = crate::media::to_data_url(&path);

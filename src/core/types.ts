@@ -78,6 +78,8 @@ export interface KbScanResult {
   dir: string;
   exists: boolean;
   docs: KbDoc[];
+  /** 扫到的子目录相对路径（正斜杠），折叠分类直接拿它当分类名 */
+  folders: string[];
   problems: KbProblem[];
 }
 

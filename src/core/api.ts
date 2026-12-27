@@ -210,7 +210,13 @@ export const api = {
   kbScan: (): Promise<KbScanResult> =>
     isTauri()
       ? invokeCore<KbScanResult>('kb_scan')
-      : Promise.resolve({ dir: 'knowledge', exists: false, docs: [], problems: [] }),
+      : Promise.resolve({ dir: 'knowledge', exists: false, docs: [], folders: [], problems: [] }),
+
+  /** 知识库分类改名：真改 knowledge 下的文件夹名，返回改名后的相对路径 */
+  kbRenameFolder: (from: string, to: string): Promise<string> =>
+    isTauri()
+      ? invokeCore<string>('kb_rename_folder', { from, to })
+      : Promise.reject(new Error('浏览器预览无法重命名知识库文件夹')),
 
   pluginDataGet: (plugin: string, key: string): Promise<string | null> =>
     isTauri()

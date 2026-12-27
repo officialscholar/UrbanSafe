@@ -63,6 +63,9 @@ pub struct KbScan {
     pub dir: String,
     pub exists: bool,
     pub docs: Vec<KbDoc>,
+    /// 扫到的子目录（相对路径，正斜杠；不含隐藏目录）。
+    /// 「知识合集」的折叠分类直接拿它当名字——目录名就是分类名，里面没有 md 也照样列出来。
+    pub folders: Vec<String>,
     pub problems: Vec<KbProblem>,
 }
 
@@ -108,11 +111,19 @@ fn strip_bom(s: &str) -> &str {
     s.strip_prefix('\u{feff}').unwrap_or(s)
 }
 
+/// 相对 knowledge 根的路径（正斜杠）；取不到就退回文件名
+fn rel_of(root: &Path, path: &Path, fallback: &str) -> String {
+    path.strip_prefix(root)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| fallback.to_string())
+}
+
 fn walk(
     root: &Path,
     dir: &Path,
     depth: usize,
     docs: &mut Vec<KbDoc>,
+    folders: &mut Vec<String>,
     problems: &mut Vec<KbProblem>,
     total: &mut u64,
 ) {
@@ -136,17 +147,16 @@ fn walk(
             continue;
         }
         if path.is_dir() {
-            walk(root, &path, depth + 1, docs, problems, total);
+            let rel = rel_of(root, &path, &label);
+            folders.push(rel);
+            walk(root, &path, depth + 1, docs, folders, problems, total);
             continue;
         }
         if !is_markdown(&path) {
             continue;
         }
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        let rel = path
-            .strip_prefix(root)
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_else(|_| label.clone());
+        let rel = rel_of(root, &path, &label);
         if size > MAX_FILE_BYTES {
             problems.push(KbProblem {
                 file: rel,
@@ -198,29 +208,121 @@ fn walk(
     }
 }
 
-/// 扫一遍知识库。目录都不存在时返回第一候选路径 + `exists=false`，界面据此给空态。
-pub fn scan(db_path: &Path) -> KbScan {
+/// 实际使用的 knowledge 根：候选里第一个存在的目录，都不存在就第一候选。
+fn root_of(db_path: &Path) -> PathBuf {
     let candidates = dirs(db_path);
-    let root = candidates
+    candidates
         .iter()
         .find(|p| p.is_dir())
         .cloned()
         .or_else(|| candidates.into_iter().next())
-        .unwrap_or_else(|| PathBuf::from("knowledge"));
+        .unwrap_or_else(|| PathBuf::from("knowledge"))
+}
+
+/// 扫一遍知识库。目录都不存在时返回第一候选路径 + `exists=false`，界面据此给空态。
+pub fn scan(db_path: &Path) -> KbScan {
+    let root = root_of(db_path);
     let exists = root.is_dir();
     let mut docs = Vec::new();
+    let mut folders = Vec::new();
     let mut problems = Vec::new();
     if exists {
         let mut total = 0u64;
-        walk(&root, &root, 1, &mut docs, &mut problems, &mut total);
+        walk(&root, &root, 1, &mut docs, &mut folders, &mut problems, &mut total);
     }
     docs.sort_by(|a, b| a.rel.cmp(&b.rel));
+    folders.sort();
     KbScan {
         dir: display(&root),
         exists,
         docs,
+        folders,
         problems,
     }
+}
+
+/* ============================ 文件夹改名（分类改名） ============================ */
+
+/// 一段目录名合法吗（按 Windows 的规矩来，跨平台也保守一点）。
+fn bad_segment(seg: &str) -> Option<&'static str> {
+    if seg.is_empty() {
+        return Some("分类名不能为空");
+    }
+    if seg == "." || seg == ".." {
+        return Some("分类名不能是 . 或 ..");
+    }
+    if hidden(seg) {
+        return Some("分类名不能以 . 或 _ 开头（那是停用标记）");
+    }
+    if seg.chars().any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*' | '/' | '\\'))
+        || seg.chars().any(|c| (c as u32) < 0x20)
+    {
+        return Some("分类名不能带 \\ / : * ? \" < > | 这些字符");
+    }
+    if seg.ends_with(' ') || seg.ends_with('.') {
+        return Some("分类名不能以空格或点结尾（Windows 会存不住）");
+    }
+    if seg.chars().count() > 60 {
+        return Some("分类名太长（最多 60 个字）");
+    }
+    if seg.trim().is_empty() {
+        return Some("分类名不能全是空格");
+    }
+    None
+}
+
+/// 拆相对路径：统一正斜杠、去掉首尾斜杠；空段直接判错。
+fn split_rel(rel: &str) -> Result<Vec<&str>, String> {
+    let trimmed = rel.trim().trim_matches('/');
+    if trimmed.is_empty() {
+        return Err("分类路径为空".into());
+    }
+    if trimmed.contains('\\') {
+        return Err("分类路径要用正斜杠分隔".into());
+    }
+    let segs: Vec<&str> = trimmed.split('/').collect();
+    for seg in &segs {
+        if let Some(msg) = bad_segment(seg) {
+            return Err(msg.to_string());
+        }
+    }
+    Ok(segs)
+}
+
+/// 给 knowledge 下的文件夹改名（「知识合集」里改分类名 = 真改磁盘文件夹名）。
+///
+/// 只允许**同名替换最后一段**：`from` 与 `to` 的父目录必须相同，所以这既不是移动、
+/// 也不会把分类搬到别处去。返回改名后的相对路径（正斜杠）。
+pub fn rename_folder(db_path: &Path, from: &str, to: &str) -> Result<String, String> {
+    let src_segs = split_rel(from)?;
+    let dst_segs = split_rel(to)?;
+    if src_segs.len() != dst_segs.len() {
+        return Err("只能改分类名，不能挪位置".into());
+    }
+    let (src_parent, src_name) = src_segs.split_at(src_segs.len() - 1);
+    let (dst_parent, dst_name) = dst_segs.split_at(dst_segs.len() - 1);
+    if src_parent != dst_parent {
+        return Err("只能改分类名，不能挪位置".into());
+    }
+    let src_name = src_name[0];
+    let dst_name = dst_name[0];
+    if src_name == dst_name {
+        return Ok(src_segs.join("/"));
+    }
+
+    let root = root_of(db_path);
+    let src = src_parent.iter().fold(root.clone(), |p, s| p.join(s)).join(src_name);
+    let dst = src_parent.iter().fold(root.clone(), |p, s| p.join(s)).join(dst_name);
+    if !src.is_dir() {
+        return Err(format!("找不到分类「{from}」（可能已被改名或删除）"));
+    }
+    if dst.exists() {
+        return Err(format!("已经有一个叫「{dst_name}」的分类了"));
+    }
+    std::fs::rename(&src, &dst).map_err(|e| format!("改名失败：{e}"))?;
+    let mut out = src_parent.to_vec();
+    out.push(dst_name);
+    Ok(out.join("/"))
 }
 
 /// 给人看的路径：Windows 的 `\\?\` 是扩展长度前缀，不该出现在界面上。
@@ -272,14 +374,43 @@ mod tests {
     }
 
     #[test]
-    fn missing_dir_reports_path_and_empty_list() {
-        let root = temp_root("missing");
+    fn missing_dir_reports_path_and_empty_list() {        let root = temp_root("missing");
         let db = root.join("data").join("urbsafe.db");
         std::fs::create_dir_all(db.parent().unwrap()).unwrap();
         let out = scan(&db);
         assert!(!out.exists);
         assert!(out.docs.is_empty());
         assert!(out.dir.ends_with("knowledge"), "{}", out.dir);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn renames_folder_like_a_category() {
+        let root = temp_root("rename");
+        let db = root.join("data").join("urbsafe.db");
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        let kb = root.join("knowledge");
+        std::fs::create_dir_all(kb.join("安全规范知识库").join("旧子类")).unwrap();
+        std::fs::write(kb.join("安全规范知识库").join("a.md"), "内容").unwrap();
+        std::fs::create_dir_all(kb.join("工具使用说明")).unwrap();
+
+        let out = rename_folder(&db, "安全规范知识库", "安全规范").unwrap();
+        assert_eq!(out, "安全规范");
+        assert!(kb.join("安全规范").join("a.md").is_file());
+        assert!(!kb.join("安全规范知识库").exists());
+        // index 篇目路径也跟着变了，插件靠 id 记「上次读到哪」，改名后必须能对上
+        let sc = scan(&db);
+        assert!(sc.docs.iter().any(|d| d.rel == "安全规范/a.md" && d.folder == "安全规范"));
+        assert!(sc.folders.contains(&"安全规范/旧子类".to_string()));
+        assert!(sc.folders.contains(&"工具使用说明".to_string()));
+
+        // 同名、重名、挪位置、非法名、不存在 都要拦住或按预期处理
+        assert_eq!(rename_folder(&db, "安全规范", "安全规范").unwrap(), "安全规范");
+        assert!(rename_folder(&db, "安全规范", "工具使用说明").is_err());
+        assert!(rename_folder(&db, "安全规范", "子/安全规范").is_err());
+        assert!(rename_folder(&db, "安全规范", "_停用").is_err());
+        assert!(rename_folder(&db, "安全规范", "带/斜杠").is_err());
+        assert!(rename_folder(&db, "不存在的分类", "随便").is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 
