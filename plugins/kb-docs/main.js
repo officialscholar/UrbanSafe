@@ -96,20 +96,22 @@
     s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, function (_, alt, url) {
       return '<span class="kb-img" title="' + url + '">［图：' + (alt || url) + '］</span>';
     });
-    // 链接：只放行 http(s) / mailto，其余当普通文字（避免点出协议错误页）
+    // 链接：http(s) / mailto 走系统浏览器（点击在 onClick 里拦，见 openLink），
+    // `#锚点` 在本文内跳转；其余当普通文字（避免点出协议错误页）
     s = s.replace(/\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, function (_, text, href) {
       if (/^(https?:|mailto:)/i.test(href)) {
         return (
-          '<a class="kb-link" href="' + href + '" target="_blank" rel="noopener noreferrer">' +
-          (text || href) +
-          '</a>'
+          '<a class="kb-link" href="' + href + '">' + (text || href) + '</a>'
         );
+      }
+      if (href.charAt(0) === '#') {
+        return '<a class="kb-link is-anchor" href="' + href + '">' + (text || href) + '</a>';
       }
       return '<span class="kb-link-off" title="' + href + '">' + (text || href) + '</span>';
     });
     // <https://…> 形式的裸链接
     s = s.replace(/&lt;(https?:[^\s&]+)&gt;/g, function (_, url) {
-      return '<a class="kb-link" href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
+      return '<a class="kb-link" href="' + url + '">' + url + '</a>';
     });
 
     // 文档里手写的常见 HTML（从 Word / 网页粘过来常带 <font color>、<span style>）：
@@ -898,6 +900,56 @@
         readEl.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
       }
 
+      /**
+       * 正文里的链接：**必须自己拦**。
+       * 宿主是 WebView2，`<a target="_blank">` 既不会弹浏览器也没有新窗口事件，点了就是没反应；
+       * 外部链接统一交 `api.openUrl`（宿主已经有这条命令，doc-list 一直在用），文内 `#锚点` 自己滚。
+       */
+      function openLink(href) {
+        var url = String(href || '').trim();
+        if (!url) return;
+        if (url.charAt(0) === '#') {
+          var raw = decodeURIComponent(url.slice(1));
+          var el =
+            document.getElementById(raw) ||
+            document.getElementById('kb-h-' + raw) ||
+            readEl.querySelector('[id="' + raw.replace(/["\\]/g, '') + '"]');
+          // 中文文档里的锚点多半写成标题原文（`[见下](#二、删除)`），宿主给的 id 是哈希，所以再按标题文字找一遍
+          if (!el) {
+            var hs = readEl.querySelectorAll('h1,h2,h3,h4,h5,h6');
+            for (var i = 0; i < hs.length; i++) {
+              var ht = (hs[i].textContent || '').trim();
+              if (ht === raw || ht.indexOf(raw) === 0) {
+                el = hs[i];
+                break;
+              }
+            }
+          }
+          if (el) {
+            var top = el.getBoundingClientRect().top - readEl.getBoundingClientRect().top + readEl.scrollTop - 12;
+            readEl.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+          } else {
+            toast('这段文档里没有「' + raw + '」这个位置');
+          }
+          return;
+        }
+        if (!/^(https?:|mailto:)/i.test(url)) {
+          toast('这个链接打不开：' + url);
+          return;
+        }
+        if (typeof api.openUrl !== 'function') {
+          toast('当前版本不能打开外部链接，请更新 UrbanSafe');
+          return;
+        }
+        try {
+          Promise.resolve(api.openUrl(url)).catch(function (e) {
+            toast('打开链接失败：' + (e && e.message ? e.message : String(e)));
+          });
+        } catch (e) {
+          toast('打开链接失败：' + (e && e.message ? e.message : String(e)));
+        }
+      }
+
       /* --- 右栏：正文 --- */
       /** fromUser：只有用户自己点选才写「上次读到哪」，自动打开不会覆盖 */
       function openDoc(d, fromUser) {
@@ -1015,6 +1067,14 @@
 
       function onClick(ev) {
         var t = ev.target;
+        // 正文里的链接最先拦：默认行为在 WebView2 里点了没反应（见 openLink）
+        var link = t.closest ? t.closest('a.kb-link') : null;
+        if (link) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openLink(link.getAttribute('href'));
+          return;
+        }
         // 改分类名：按钮单独拦住，别让它冒泡成「折叠/展开」
         var ed = t.closest ? t.closest('[data-rename]') : null;
         if (ed) {
