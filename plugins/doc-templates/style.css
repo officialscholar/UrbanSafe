@@ -127,11 +127,58 @@
 .tpl-tree {
   flex: none;
   width: 380px;
-  min-width: 260px;
+  min-width: 240px;
   padding: 6px 8px 16px;
   overflow-y: auto;
   border-right: 1px solid var(--separator);
   background: var(--bg-secondary);
+}
+
+/* 分隔条：拖动改左栏宽度，宽度长期记住（键盘 ← → 也行，双击恢复默认） */
+.tpl-split {
+  position: relative;
+  flex: none;
+  width: 5px;
+  margin-left: -1px;
+  cursor: col-resize;
+  background: transparent;
+  transition: background 160ms var(--ease-out);
+}
+
+.tpl-split::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: transparent;
+  content: '';
+  transition: background 160ms var(--ease-out);
+}
+
+.tpl-split:hover,
+.tpl-split:focus-visible {
+  background: var(--fill-quaternary);
+  outline: none;
+}
+
+.tpl-split:hover::before,
+.tpl-split:focus-visible::before {
+  background: var(--system-blue);
+}
+
+.tpl-split.is-drag {
+  background: rgba(0, 122, 255, 0.1);
+}
+
+.tpl-split.is-drag::before {
+  background: var(--system-blue);
+}
+
+/* 拖拽时整块都别选中文字、光标统一成左右箭头 */
+.tpl.is-dragging {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .tpl-detail {
@@ -589,7 +636,6 @@
 
 @media (max-width: 880px) {
   .tpl-tree {
-    width: 300px;
     min-width: 220px;
   }
 

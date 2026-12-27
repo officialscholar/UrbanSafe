@@ -7,7 +7,8 @@
  *   * 清单来自宿主命令 `tpl_scan`（urbsafe-core/src/tpl.rs）；
  *   * 改名 / 删除 / 打开目录 / 定位文件分别走 `tpl_rename`、`tpl_delete`、
  *     `tpl_open_dir`、`tpl_reveal`。
- * 删除不是真删：宿主把文件挪进 `_已删除\`，`_` 前缀天然不进列表，用户还能手工找回。
+ * 删除不是真删：宿主把文件挪进同目录的 `_回收站\`（界面叫「回收站」），`_` 前缀天然不进列表，
+ * 用户还能在资源管理器里手工找回。
  * 文件类型与大小都不设限——模板可能是 docx / xlsx / pdf / dwg，宿主一个字节都不碰正文。
  */
 (function () {
@@ -17,6 +18,12 @@
   /* 折起了哪些分类（文件夹相对路径数组）：localStorage 主存、plugin_kv 备份 */
   var FOLD_KEY = 'collapsed';
   var LS_FOLD = 'doc-templates:collapsed';
+  /* 左栏（目录区）宽度：拖动分隔条改，localStorage 主存、plugin_kv 备份，下次打开还是这个宽度 */
+  var W_KEY = 'treeWidth';
+  var LS_W = 'doc-templates:treeWidth';
+  var W_DEF = 380;
+  var W_MIN = 240;
+  var W_MAX = 760;
 
   /* ============================ 小工具 ============================ */
 
@@ -97,6 +104,9 @@
         '</div>' +
         '<div class="tpl-body">' +
         '  <div class="tpl-tree" data-tree></div>' +
+        '  <div class="tpl-split" data-split role="separator" aria-orientation="vertical" tabindex="0"' +
+        '       aria-label="拖动调整目录宽度" aria-valuemin="' + W_MIN + '" aria-valuemax="' + W_MAX +
+        '" aria-valuenow="' + W_DEF + '" title="拖动调整目录宽度（双击恢复默认）"></div>' +
         '  <div class="tpl-detail" data-detail></div>' +
         '</div>' +
         '<div class="tpl-toast" data-toast hidden role="status" aria-live="polite"></div>';
@@ -106,6 +116,8 @@
       var statEl = root.querySelector('[data-stat]');
       var treeEl = root.querySelector('[data-tree]');
       var detailEl = root.querySelector('[data-detail]');
+      var bodyEl = root.querySelector('.tpl-body');
+      var splitEl = root.querySelector('[data-split]');
 
       var files = [];
       var folders = [];
@@ -162,6 +174,125 @@
         }, 3600);
       }
 
+      /* --- 左栏宽度：拖动分隔条 / ← → 键 / 双击复位，值长期记住 --- */
+      function clampW(w) {
+        var room = (bodyEl ? bodyEl.clientWidth : 0) - 320; /* 右栏至少留 320px */
+        var max = Math.min(W_MAX, Math.max(W_MIN, room > 0 ? room : W_MAX));
+        var n = Number(w);
+        if (!isFinite(n) || n <= 0) n = W_DEF;
+        return Math.round(Math.min(max, Math.max(W_MIN, n)));
+      }
+
+      function saveW(v) {
+        try {
+          window.localStorage.setItem(LS_W, String(v));
+        } catch (e) {
+          /* 存不上只影响下次宽度 */
+        }
+        if (!data || typeof data.set !== 'function') return;
+        try {
+          Promise.resolve(data.set(W_KEY, String(v))).catch(function () {});
+        } catch (e) {
+          /* 同上 */
+        }
+      }
+
+      function applyW(w, save) {
+        var v = clampW(w);
+        treeEl.style.width = v + 'px';
+        if (splitEl) splitEl.setAttribute('aria-valuenow', String(v));
+        if (save) saveW(v);
+        return v;
+      }
+
+      function curW() {
+        var n = parseInt(treeEl.style.width, 10);
+        if (isFinite(n) && n > 0) return n;
+        var r = treeEl.getBoundingClientRect();
+        return Math.round(r.width) || W_DEF;
+      }
+
+      /** 先读 localStorage；没有就等 plugin_kv（WebView2 缓存被清时靠它兜底） */
+      function restoreW() {
+        var raw = null;
+        try {
+          raw = window.localStorage.getItem(LS_W);
+        } catch (e) {
+          raw = null;
+        }
+        var n = parseInt(raw, 10);
+        if (n > 0) {
+          applyW(n, false);
+          return;
+        }
+        applyW(W_DEF, false);
+        if (!data || typeof data.get !== 'function') return;
+        try {
+          Promise.resolve(data.get(W_KEY))
+            .then(function (v) {
+              if (!alive) return;
+              var m = parseInt(v, 10);
+              if (m > 0) applyW(m, false);
+            })
+            .catch(function () {});
+        } catch (e) {
+          /* 没存过就保持默认 */
+        }
+      }
+
+      var dragging = false;
+      var dragX = 0;
+      var dragW = 0;
+
+      function splitDown(ev) {
+        if (ev.button != null && ev.button !== 0) return;
+        ev.preventDefault();
+        dragging = true;
+        dragX = ev.clientX;
+        dragW = curW();
+        root.classList.add('is-dragging');
+        if (splitEl.classList) splitEl.classList.add('is-drag');
+        /* 指针捕获不一定生效（WebView2 下偶尔收不到），所以移动/松手一律挂到 window 上 */
+        window.addEventListener('pointermove', splitMove, true);
+        window.addEventListener('pointerup', splitUp, true);
+        window.addEventListener('pointercancel', splitUp, true);
+      }
+
+      function splitMove(ev) {
+        if (!dragging) return;
+        ev.preventDefault();
+        applyW(dragW + (ev.clientX - dragX), false);
+      }
+
+      function splitUp(ev) {
+        if (!dragging) return;
+        dragging = false;
+        root.classList.remove('is-dragging');
+        if (splitEl.classList) splitEl.classList.remove('is-drag');
+        window.removeEventListener('pointermove', splitMove, true);
+        window.removeEventListener('pointerup', splitUp, true);
+        window.removeEventListener('pointercancel', splitUp, true);
+        applyW(curW(), true);
+      }
+
+      function splitKey(ev) {
+        var step = ev.shiftKey ? 64 : 16;
+        if (ev.key === 'ArrowLeft') {
+          ev.preventDefault();
+          applyW(curW() - step, true);
+        } else if (ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          applyW(curW() + step, true);
+        } else if (ev.key === 'Home' || ev.key === 'Enter') {
+          ev.preventDefault();
+          applyW(W_DEF, true);
+        }
+      }
+
+      function splitReset() {
+        applyW(W_DEF, true);
+      }
+
       /* --- 高度贴合宿主 .canvas，树与详情各自滚动 --- */
       var canvas = null;
       try {
@@ -175,9 +306,15 @@
         var padH = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
         var h = canvas.clientHeight - padH;
         root.style.height = Math.max(380, Math.round(h)) + 'px';
+        /* 窗口变窄时把左栏收回到可用范围（不写盘，避免把用户的宽度改掉） */
+        applyW(curW(), false);
       }
       fit();
       window.addEventListener('resize', fit);
+      restoreW();
+      splitEl.addEventListener('pointerdown', splitDown);
+      splitEl.addEventListener('keydown', splitKey);
+      splitEl.addEventListener('dblclick', splitReset);
 
       /* --- 树 --- */
       function curFile() {
@@ -215,7 +352,7 @@
           return (
             '<div class="tpl-row is-del" style="padding-left:' + pad + 'px">' +
             '<span class="tpl-row-t">删除「' + esc(f.name) + '」？</span>' +
-            '<span class="tpl-row-note">移入 _已删除，可手工找回</span>' +
+            '<span class="tpl-row-note">移入回收站，可手工找回</span>' +
             '<button type="button" class="tpl-row-btn is-danger" data-del-yes="' + esc(f.id) + '">删除</button>' +
             '<button type="button" class="tpl-row-btn" data-del-no="1">取消</button>' +
             '</div>'
@@ -236,7 +373,7 @@
               '<span class="tpl-row-act">' +
               '<button type="button" class="tpl-row-btn" data-reveal="' + esc(f.id) + '" title="在资源管理器中显示" aria-label="打开所在文件夹">↗</button>' +
               '<button type="button" class="tpl-row-btn" data-rename="' + esc(f.id) + '" title="重命名（改的是磁盘上的文件名）" aria-label="重命名">✎</button>' +
-              '<button type="button" class="tpl-row-btn is-danger" data-del="' + esc(f.id) + '" title="删除（移入 _已删除）" aria-label="删除">✕</button>' +
+              '<button type="button" class="tpl-row-btn is-danger" data-del="' + esc(f.id) + '" title="删除（移入回收站）" aria-label="删除">✕</button>' +
               '</span>') +
           '</div>'
         );
@@ -248,7 +385,7 @@
           return (
             '<div class="tpl-row is-del" style="padding-left:' + pad + 'px">' +
             '<span class="tpl-row-t">删除分类「' + esc(node.name) + '」？</span>' +
-            '<span class="tpl-row-note">整个文件夹移入 _已删除</span>' +
+            '<span class="tpl-row-note">整个文件夹移入回收站</span>' +
             '<button type="button" class="tpl-row-btn is-danger" data-del-yes="' + esc(node.path) + '">删除</button>' +
             '<button type="button" class="tpl-row-btn" data-del-no="1">取消</button>' +
             '</div>'
@@ -268,7 +405,7 @@
               '<span class="tpl-row-act">' +
               '<button type="button" class="tpl-row-btn" data-reveal="' + esc(node.path) + '" title="在资源管理器中打开这个分类" aria-label="打开这个分类">↗</button>' +
               '<button type="button" class="tpl-row-btn" data-rename="' + esc(node.path) + '" title="重命名分类（改的是磁盘上的文件夹名）" aria-label="重命名分类">✎</button>' +
-              '<button type="button" class="tpl-row-btn is-danger" data-del="' + esc(node.path) + '" title="删除分类（移入 _已删除）" aria-label="删除分类">✕</button>' +
+              '<button type="button" class="tpl-row-btn is-danger" data-del="' + esc(node.path) + '" title="删除分类（移入回收站）" aria-label="删除分类">✕</button>' +
               '</span>') +
           '</div>'
         );
@@ -400,8 +537,8 @@
             '</ol>' +
             '<p class="tpl-path"><code>' + esc(dir) + '</code>' +
             '<button type="button" class="tpl-btn" data-act="folder">打开文件夹</button></p>' +
-            '<p class="tpl-card-n">删除不是真删：文件会被挪进同目录的 <code>_已删除\\</code>，' +
-            '要找回来就在资源管理器里拖回去。以 <code>_</code> 或 <code>.</code> 开头的文件夹不会被列出。</p>' +
+            '<p class="tpl-card-n">删除不是真删：文件（或整个分类）会被挪进同目录的回收站 <code>_回收站\\</code>，' +
+            '要找回来就在资源管理器里把它拖回原位。以 <code>_</code> 或 <code>.</code> 开头的文件夹不会被列出。</p>' +
             '</div>';
           return;
         }
@@ -505,7 +642,7 @@
         Promise.resolve(api.tplDelete(path, stamp()))
           .then(function (res) {
             if (wasCur) curId = '';
-            toast('已移入 _已删除' + (typeof res === 'string' && res ? '：' + res.replace('_已删除/', '') : ''));
+            toast('已移入回收站' + (typeof res === 'string' && res ? '：' + res.replace('_回收站/', '') : ''));
             return load(false);
           })
           .catch(function (e) {
@@ -690,6 +827,12 @@
         alive = false;
         window.clearTimeout(toastTimer);
         window.removeEventListener('resize', fit);
+        window.removeEventListener('pointermove', splitMove, true);
+        window.removeEventListener('pointerup', splitUp, true);
+        window.removeEventListener('pointercancel', splitUp, true);
+        splitEl.removeEventListener('pointerdown', splitDown);
+        splitEl.removeEventListener('keydown', splitKey);
+        splitEl.removeEventListener('dblclick', splitReset);
         root.removeEventListener('click', onClick);
         root.removeEventListener('keydown', onKey);
       };

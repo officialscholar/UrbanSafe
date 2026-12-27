@@ -14,8 +14,10 @@
 //!     安全检查记录表（模板）.docx
 //!   交底模板\
 //!     安全技术交底（模板）.docx
-//!   _已删除\                   ← 删掉的先挪到这里（`_` 前缀天然不进列表），可手工找回
+//!   _回收站\                   ← 删掉的先挪到这里（`_` 前缀天然不进列表），可手工找回
 //! ```
+//!
+//! 老版本用的是 `_已删除\`，现在统一写 `_回收站\`；两个目录都以 `_` 开头，都不会被列出。
 //! 文件名/文件夹以 `.` 或 `_` 开头视为停用，不列出（和插件、知识库同一套习惯）。
 //! 不读正文、不限文件类型与大小——模板可能是 docx / xlsx / pdf / dwg，宿主一个字节都不碰。
 
@@ -25,8 +27,8 @@ use serde::Serialize;
 
 /// 程序目录下的文件夹名。用中文，用户打开资源管理器一眼能对上工具名。
 pub const DIR_NAME: &str = "资料模板";
-/// 删除不是真删：挪进这个子目录，找不回来属于意外而不是常态
-pub const TRASH: &str = "_已删除";
+/// 删除不是真删：挪进这个子目录（界面叫「回收站」），找不回来属于意外而不是常态
+pub const TRASH: &str = "_回收站";
 /// 最多 6 层分类；再多说明是拿它当网盘用了
 const MAX_DEPTH: usize = 6;
 const MAX_FILES: usize = 2000;
@@ -335,7 +337,7 @@ fn safe_stamp(raw: &str) -> String {
     }
 }
 
-/// 删除 = 挪进 `_已删除\`（同盘 rename，不复制、不掉内容），返回挪过去之后的相对路径。
+/// 删除 = 挪进回收站 `_回收站\`（同盘 rename，不复制、不掉内容），返回挪过去之后的相对路径。
 pub fn delete(db_path: &Path, rel: &str, stamp: &str) -> Result<String, String> {
     let src = abs_of(db_path, rel)?;
     if !src.exists() {
@@ -367,7 +369,7 @@ pub fn delete(db_path: &Path, rel: &str, stamp: &str) -> Result<String, String> 
     while target.exists() {
         n += 1;
         if n > 999 {
-            return Err("回收目录里同名文件太多了，请先清理「_已删除」".into());
+            return Err(format!("回收站里同名文件太多了，请先清理「{TRASH}」"));
         }
         target = trash.join(base(n));
     }
@@ -407,11 +409,13 @@ mod tests {
         let tpl = root.join(DIR_NAME);
         std::fs::create_dir_all(tpl.join("检查记录")).unwrap();
         std::fs::create_dir_all(tpl.join("空分类")).unwrap();
-        std::fs::create_dir_all(tpl.join("_已删除")).unwrap();
+        std::fs::create_dir_all(tpl.join("_回收站")).unwrap();
+        std::fs::create_dir_all(tpl.join("_已删除")).unwrap(); // 老版本的回收目录，同样不列
         std::fs::write(tpl.join("检查记录").join("安全检查记录表.docx"), b"x").unwrap();
         std::fs::write(tpl.join("说明.pdf"), b"x").unwrap();
         std::fs::write(tpl.join("无扩展名"), b"x").unwrap();
-        std::fs::write(tpl.join("_已删除").join("旧模板.docx"), b"x").unwrap();
+        std::fs::write(tpl.join(TRASH).join("旧模板.docx"), b"x").unwrap();
+        std::fs::write(tpl.join("_已删除").join("更旧的模板.docx"), b"x").unwrap();
 
         let out = scan(&db);
         assert!(out.exists);
@@ -471,7 +475,7 @@ mod tests {
         std::fs::write(tpl.join("检查记录").join("模板.docx"), b"abc").unwrap();
 
         let rel = delete(&db, "检查记录/模板.docx", "20261227-1530").unwrap();
-        assert_eq!(rel, "_已删除/20261227-1530-模板.docx");
+        assert_eq!(rel, "_回收站/20261227-1530-模板.docx");
         assert!(tpl.join(TRASH).join("20261227-1530-模板.docx").is_file());
         assert!(!tpl.join("检查记录").join("模板.docx").exists());
         // 文件内容没丢
