@@ -189,6 +189,13 @@ pwsh -File scripts\publish-release.ps1 -Version 0.1.1   # 打标签 + 建 GitHub
 内置工具仍然要重编 exe；**新工具优先做成插件**——程序目录 `plugins\<id>\` 放一个文件夹，重开软件就在导航出现，
 与内置工具同在导航里分组、切换、显示，外壳零改动。
 
+**第一条规矩：不到万不得已不动宿主（2026-12-27 用户定调）。** 新插件默认「零 Rust 改动」，
+先按「只用 `plugin_kv` → 复用已有命令 → 才新增命令」的顺序找办法（教科书样板是零 api 的 `plugins\risk-lite\`）。
+只有「插件物理上做不到」的能力（读写程序目录文件、开外部程序、原生打印）才动 `src-tauri`，且必须：
+只加不改旧命令签名、`plugin.json` 的 `allow` 登记、插件里 `typeof api.x !== 'function'` 降级提示（缺命令给「请更新 UrbanSafe」而不是白屏）、
+同步 `docs\插件开发指南.md` 第十节命令表。理由：宿主一改，所有用户的 exe 都得跟着换，插件与宿主版本就被焊在一起。
+细节见 `docs\插件开发指南.md` 第零节。
+
 - 形态：`plugin.json` + 普通 `<script>` 的 `main.js`（+ 可选 `style.css`），入口调一次
   `UrbanSafePlugins.register({ id, render(el, ctx) })`；宿主给 DOM 容器与 `ctx`，插件自己画。
   **不要**引入 ESM `import()`、不要要求插件配打包步骤。完整规约见 `docs\插件开发指南.md`。
