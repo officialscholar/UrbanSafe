@@ -2985,17 +2985,26 @@ var SVG = function (d) {
           '<button type="button" class="ls-dtp-ok" data-dtp-ok>完成</button>' +
           '</div>';
         document.body.appendChild(box);
-        var rect = (inp || btn).getBoundingClientRect();
-        var w = box.offsetWidth || 360;
-        var h = box.offsetHeight || 328;
-        var left = Math.round(rect.left);
-        if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w - 8);
-        var below = window.innerHeight - rect.bottom;
-        var top = below > h + 8 ? Math.round(rect.bottom + 4) : Math.round(rect.top - h - 4);
-        if (top < 8) top = 8;
-        if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
-        box.style.left = left + 'px';
-        box.style.top = top + 'px';
+        /* 位置按控件实时量：先摆一次，两帧后再校一次——开面板那一下页面常会重排
+           （多行框重新量高、边填边存刷新统计），只量一次会把面板摆到控件身上 */
+        function place() {
+          if (!box.parentNode) return;
+          var r = (inp || btn).getBoundingClientRect();
+          var w = box.offsetWidth || 366;
+          var h = box.offsetHeight || 320;
+          var left = Math.round(r.left);
+          if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w - 8);
+          box.style.left = left + 'px';
+          var below = window.innerHeight - r.bottom;
+          var top = below > h + 8 ? Math.round(r.bottom + 4) : Math.round(r.top - h - 4);
+          if (top < 8) top = 8;
+          if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
+          box.style.top = top + 'px';
+        }
+        place();
+        window.requestAnimationFrame(function () {
+          window.requestAnimationFrame(place);
+        });
         box.__btn = btn;
         box.__f = f;
         var now = new Date();
@@ -3143,6 +3152,17 @@ var SVG = function (d) {
       document.addEventListener('keydown', function (ev) {
         if (dtpEl && ev.key === 'Escape') closeDtp();
       });
+
+      /* 外面一滚就把面板收掉（面板自己的时分列表滚动不算）——固定定位的面板不跟着走，留着只会错位 */
+      document.addEventListener(
+        'scroll',
+        function (ev) {
+          if (!dtpEl) return;
+          if (dtpEl.contains(ev.target)) return;
+          closeDtp();
+        },
+        true,
+      );
 
       /* ---- 基础数据下拉（自绘） ---- */
 
