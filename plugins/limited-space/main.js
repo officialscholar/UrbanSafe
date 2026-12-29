@@ -1834,22 +1834,22 @@ function normalizeStamp(raw) {
   var dateStr = '';
   var hh = 0;
   var mi = 0;
-  /* 「12-29 08:30」这种省年份的，按今年算 */
-  var short = /^(\d{1,2})[-/.](\d{1,2})(?:[\s,]+(\d{1,2}):(\d{1,2}))?$/.exec(s);
-  var full = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[\s,]+(\d{1,2}):(\d{1,2}))?$/.exec(s);
+  /* 「12-29 08:30」这种省年份的，按今年算；只写了钟点（08 或 08:30 之前）也算，分钟当 0 */
+  var short = /^(\d{1,2})[-/.](\d{1,2})(?:[\s,]+(\d{1,2})(?::(\d{1,2}))?)?$/.exec(s);
+  var full = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[\s,]+(\d{1,2})(?::(\d{1,2}))?)?$/.exec(s);
   var timeOnly = /^(\d{1,2}):(\d{1,2})$/.exec(s);
   var digits = s.replace(/\D/g, '');
   if (full) {
     dateStr = full[1] + '-' + p(full[2]) + '-' + p(full[3]);
     if (full[4]) {
       hh = Number(full[4]);
-      mi = Number(full[5]);
+      mi = Number(full[5] || 0);
     }
   } else if (short) {
     dateStr = new Date().getFullYear() + '-' + p(short[1]) + '-' + p(short[2]);
     if (short[3]) {
       hh = Number(short[3]);
-      mi = Number(short[4]);
+      mi = Number(short[4] || 0);
     }
   } else if (timeOnly) {
     dateStr = todayIso();
