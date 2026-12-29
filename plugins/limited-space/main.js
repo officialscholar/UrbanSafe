@@ -696,7 +696,10 @@
       guardPhone: '',
       timeFrom: '',
       timeTo: '',
-      gas: { rows: gas, time: '', meter: '', tester: '' },
+      /* 结束时间是不是「选开始时间后自动 +12 h」推出来的；手改过就置 false */
+      timeToAuto: false,
+      /* 检测时间默认「今天此刻」，清掉也允许（这一栏可以不填） */
+      gas: { rows: gas, time: nowStamp(), meter: '', tester: '' },
       chk: PM_CHK.map(function () {
         return false;
       }),
@@ -732,6 +735,11 @@
       tester: (raw.gas && raw.gas.tester) || '',
     };
     while (out.gas.rows.length < PM_GAS_ROWS) out.gas.rows.push({ o2: '', lel: '', h2s: '', co: '', other: '', ok: '' });
+    /* 老票的时间存的是 datetime-local 的「2026-12-22T08:30」，收成带空格的统一写法 */
+    out.timeFrom = String(out.timeFrom || '').replace('T', ' ').slice(0, 16);
+    out.timeTo = String(out.timeTo || '').replace('T', ' ').slice(0, 16);
+    out.gas.time = String(out.gas.time || '').replace('T', ' ').slice(0, 16);
+    out.timeToAuto = !!out.timeToAuto;
     out.mon = (raw.mon || []).slice(0, PM_MON_ROWS).map(function (r) {
       return {
         t: r.t || '',
@@ -1779,6 +1787,89 @@ function normalizeDate(raw) {
   return y + '-' + p(mo) + '-' + p(d);
 }
 
+/* ---------------- 日期 + 时间：口径统一成「YYYY-MM-DD HH:MM」 ---------------- */
+
+/** 现在（本地时区）的 YYYY-MM-DD HH:MM */
+function nowStamp() {
+  var d = new Date();
+  var p = function (v) {
+    return String(v).padStart(2, '0');
+  };
+  return todayIso() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/** YYYY-MM-DD HH:MM 往后推 n 小时（跨天照算）；认不出就返回空串 */
+function addHoursStamp(stamp, n) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(String(stamp || '').trim());
+  if (!m) return '';
+  var dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), 0, 0);
+  dt.setMinutes(dt.getMinutes() + Math.round(n * 60));
+  var p = function (v) {
+    return String(v).padStart(2, '0');
+  };
+  return (
+    dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()) + ' ' + p(dt.getHours()) + ':' + p(dt.getMinutes())
+  );
+}
+
+/** 把手敲的「日期 + 时间」收成 YYYY-MM-DD HH:MM。
+ *  认：2026-12-29 08:30 / 2026/12/29 8:30 / 2026.12.29 08:30 / 20261229 0830 /
+ *  202612290830 / 08:30（今天这个点）/ 2026-12-29（这天 00:00）/ 2026年12月29日 8时30分。
+ *  空串返回 ''（表示清空），看不懂返回 null。 */
+function normalizeStamp(raw) {
+  var s = String(raw == null ? '' : raw)
+    .trim();
+  if (!s) return '';
+  s = s
+    .replace(/[Tt]/g, ' ')
+    .replace(/[年月]/g, '-')
+    .replace(/[日号]/g, ' ')
+    .replace(/[时点]/g, ':')
+    .replace(/分/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  var p = function (v) {
+    return String(v).padStart(2, '0');
+  };
+  var dateStr = '';
+  var hh = 0;
+  var mi = 0;
+  /* 「12-29 08:30」这种省年份的，按今年算 */
+  var short = /^(\d{1,2})[-/.](\d{1,2})(?:[\s,]+(\d{1,2}):(\d{1,2}))?$/.exec(s);
+  var full = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[\s,]+(\d{1,2}):(\d{1,2}))?$/.exec(s);
+  var timeOnly = /^(\d{1,2}):(\d{1,2})$/.exec(s);
+  var digits = s.replace(/\D/g, '');
+  if (full) {
+    dateStr = full[1] + '-' + p(full[2]) + '-' + p(full[3]);
+    if (full[4]) {
+      hh = Number(full[4]);
+      mi = Number(full[5]);
+    }
+  } else if (short) {
+    dateStr = new Date().getFullYear() + '-' + p(short[1]) + '-' + p(short[2]);
+    if (short[3]) {
+      hh = Number(short[3]);
+      mi = Number(short[4]);
+    }
+  } else if (timeOnly) {
+    dateStr = todayIso();
+    hh = Number(timeOnly[1]);
+    mi = Number(timeOnly[2]);
+  } else if (digits.length === 12) {
+    dateStr = digits.slice(0, 4) + '-' + digits.slice(4, 6) + '-' + digits.slice(6, 8);
+    hh = Number(digits.slice(8, 10));
+    mi = Number(digits.slice(10, 12));
+  } else if (digits.length === 8) {
+    dateStr = digits.slice(0, 4) + '-' + digits.slice(4, 6) + '-' + digits.slice(6, 8);
+  } else {
+    return null;
+  }
+  var d2 = normalizeDate(dateStr);
+  if (!d2) return null;
+  if (hh > 23 || mi > 59) return null;
+  return d2 + ' ' + p(hh) + ':' + p(mi);
+}
+
 /* ---------------- 界面 ---------------- */
 
 var SVG = function (d) {
@@ -1793,6 +1884,8 @@ var SVG = function (d) {
     '<rect x="3.3" y="5" width="17.4" height="15.6" rx="3"/>' +
       '<path d="M3.3 9.6h17.4M8.2 3.4v3.2M15.8 3.4v3.2"/>'
   );
+  /* 「开始 / 结束 / 检测时间」右侧的钟表按钮：点开自绘的日期时间面板 */
+  var ICON_CLOCK = SVG('<circle cx="12" cy="12" r="8.3"/><path d="M12 7.4V12l3.3 2"/>');
   /* 「导出文件夹」用它，与宿主 .chip-btn 的文件夹图标同形 */
   var ICON_FOLDER = SVG(
     '<path d="M3.2 7.1c0-1 .8-1.8 1.8-1.8h4.1c.55 0 1.07.25 1.4.7l1 1.3c.34.44.86.7 1.4.7h6.9c1 0 1.8.8 1.8 1.8v7.6c0 1-.8 1.8-1.8 1.8H5c-1 0-1.8-.8-1.8-1.8V7.1Z"/>'
@@ -2774,6 +2867,285 @@ var SVG = function (d) {
         ppickEl = null;
       }
 
+      /* ---- 日期 + 时间面板（自绘）：左边日历、右边「时 / 分」两列，选完分钟自己关 ---- */
+
+      var dtpEl = null;
+
+      function closeDtp() {
+        if (dtpEl && dtpEl.parentNode) dtpEl.parentNode.removeChild(dtpEl);
+        dtpEl = null;
+      }
+
+      function pad2(v) {
+        return String(v).padStart(2, '0');
+      }
+
+      /** 字段当前值：timeFrom / timeTo / gas.time */
+      function dtGet(f) {
+        var p = curPermit();
+        if (!p) return '';
+        if (f === 'gas.time') return (p.gas && p.gas.time) || '';
+        return p[f] || '';
+      }
+
+      function dtInputOf(f) {
+        return altEl.querySelector('[data-pmdt="' + f + '"]');
+      }
+
+      /** 结束时间比开始时间超 12 h 只说一句，不拦手（先把票开出来再补正是常事） */
+      function checkSpan(p) {
+        var from = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(String(p.timeFrom || ''));
+        var to = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(String(p.timeTo || ''));
+        if (!from || !to) return;
+        var a = new Date(Number(from[1]), Number(from[2]) - 1, Number(from[3]), Number(from[4]), Number(from[5]));
+        var b = new Date(Number(to[1]), Number(to[2]) - 1, Number(to[3]), Number(to[4]), Number(to[5]));
+        var h = (b.getTime() - a.getTime()) / 3600000;
+        if (h > 12.001) say('有效期 ' + Math.round(h * 10) / 10 + ' h，超过 12 h 了，请核对', true);
+      }
+
+      /** 写回一个时间字段：开始时间一改，空着（或本来就是自动推的）结束时间跟着 +12 h */
+      function setStamp(f, v) {
+        var p = curPermit();
+        if (!p) return;
+        var val = v == null ? '' : String(v);
+        if (f === 'gas.time') p.gas.time = val;
+        else p[f] = val;
+        var inp = dtInputOf(f);
+        if (inp && inp.value !== val) inp.value = val;
+        if (f === 'timeFrom') {
+          if (val && (!p.timeTo || p.timeToAuto)) {
+            var to = addHoursStamp(val, 12);
+            if (to) {
+              p.timeTo = to;
+              p.timeToAuto = true;
+              var ti = dtInputOf('timeTo');
+              if (ti) ti.value = to;
+            }
+          }
+          checkSpan(p);
+        } else if (f === 'timeTo') {
+          /* 手改过结束时间就不再自动跟：标记一下，下次改开始时间不覆盖它 */
+          p.timeToAuto = false;
+          checkSpan(p);
+        }
+        save();
+      }
+
+      /** 手敲的时间收口：看不懂就退回上一次的值并提示；清空＝这一栏不填 */
+      function commitStamp(input) {
+        var f = input.getAttribute('data-pmdt');
+        if (!f) return;
+        var n = normalizeStamp(input.value);
+        if (n === null) {
+          input.value = dtGet(f);
+          say('时间没看懂，写成 2026-12-29 08:30 或 20261229 0830 都行', true);
+          return;
+        }
+        if (n === dtGet(f)) {
+          input.value = n;
+          return;
+        }
+        setStamp(f, n);
+      }
+
+      function openDtp(btn) {
+        if (dtpEl && dtpEl.__btn === btn) {
+          closeDtp();
+          return;
+        }
+        closeDtp();
+        var f = btn.getAttribute('data-dtpick');
+        var inp = btn.parentNode ? btn.parentNode.querySelector('input') : null;
+        var base = normalizeStamp((inp && inp.value) || '') || dtGet(f) || nowStamp();
+        var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(base);
+        var box = document.createElement('div');
+        box.className = 'ls-dtp';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', '选择日期和时间');
+        box.innerHTML =
+          '<div class="ls-dtp-main">' +
+          '<div class="ls-dtp-cal">' +
+          '<div class="ls-dtp-h">' +
+          '<button type="button" class="ls-dtp-nav" data-dtp-prev aria-label="上个月">‹</button>' +
+          '<b data-dtp-title></b>' +
+          '<button type="button" class="ls-dtp-nav" data-dtp-next aria-label="下个月">›</button>' +
+          '<button type="button" class="ls-dtp-today" data-dtp-today>今天</button>' +
+          '</div>' +
+          '<div class="ls-dtp-wk"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>' +
+          '<div class="ls-dtp-days" data-dtp-days></div>' +
+          '</div>' +
+          '<div class="ls-dtp-time">' +
+          '<div class="ls-dtp-col"><span class="ls-dtp-colh">时</span><div class="ls-dtp-scroll" data-dtp-hh></div></div>' +
+          '<div class="ls-dtp-col"><span class="ls-dtp-colh">分</span><div class="ls-dtp-scroll" data-dtp-mm></div></div>' +
+          '</div>' +
+          '</div>' +
+          '<div class="ls-dtp-foot">' +
+          '<button type="button" class="ls-dtp-ghost" data-dtp-clear>清空</button>' +
+          '<span class="ls-dtp-tip">选完分钟自动关</span>' +
+          '<button type="button" class="ls-dtp-ok" data-dtp-ok>完成</button>' +
+          '</div>';
+        document.body.appendChild(box);
+        var rect = (inp || btn).getBoundingClientRect();
+        var w = box.offsetWidth || 360;
+        var h = box.offsetHeight || 328;
+        var left = Math.round(rect.left);
+        if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w - 8);
+        var below = window.innerHeight - rect.bottom;
+        var top = below > h + 8 ? Math.round(rect.bottom + 4) : Math.round(rect.top - h - 4);
+        if (top < 8) top = 8;
+        if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
+        box.style.left = left + 'px';
+        box.style.top = top + 'px';
+        box.__btn = btn;
+        box.__f = f;
+        var now = new Date();
+        box.__sel = {
+          y: m ? Number(m[1]) : now.getFullYear(),
+          mo: m ? Number(m[2]) - 1 : now.getMonth(),
+          d: m ? Number(m[3]) : now.getDate(),
+          hh: m ? Number(m[4]) : now.getHours(),
+          mi: m ? Number(m[5]) : now.getMinutes(),
+        };
+        box.__view = { y: box.__sel.y, mo: box.__sel.mo };
+
+        function paintDays() {
+          var y = box.__view.y;
+          var mo = box.__view.mo;
+          box.querySelector('[data-dtp-title]').textContent = y + ' 年 ' + (mo + 1) + ' 月';
+          var first = new Date(y, mo, 1).getDay();
+          var days = new Date(y, mo + 1, 0).getDate();
+          var todayS = todayIso();
+          var html = '';
+          for (var i = 0; i < first; i += 1) html += '<span class="ls-dtp-pad"></span>';
+          for (var d = 1; d <= days; d += 1) {
+            var iso = y + '-' + pad2(mo + 1) + '-' + pad2(d);
+            var cls = 'ls-dtp-day';
+            if (box.__sel.y === y && box.__sel.mo === mo && box.__sel.d === d) cls += ' is-on';
+            if (iso === todayS) cls += ' is-today';
+            html += '<button type="button" class="' + cls + '" data-dtp-day="' + d + '">' + d + '</button>';
+          }
+          box.querySelector('[data-dtp-days]').innerHTML = html;
+        }
+
+        function scrollOn(col) {
+          var on = col.querySelector('.is-on');
+          if (!on) return;
+          /* 自己算 scrollTop：scrollIntoView 会把整页一起带着滚 */
+          col.scrollTop = Math.max(0, on.offsetTop - col.clientHeight / 2 + on.offsetHeight / 2);
+        }
+
+        function paintTime() {
+          var hhEl = box.querySelector('[data-dtp-hh]');
+          var mmEl = box.querySelector('[data-dtp-mm]');
+          var h = '';
+          for (var i = 0; i < 24; i += 1) {
+            h += '<button type="button" class="ls-dtp-t' + (i === box.__sel.hh ? ' is-on' : '') +
+              '" data-dtp-h="' + i + '">' + pad2(i) + '</button>';
+          }
+          hhEl.innerHTML = h;
+          var mm = '';
+          for (var k = 0; k < 60; k += 5) {
+            mm += '<button type="button" class="ls-dtp-t' + (k === box.__sel.mi ? ' is-on' : '') +
+              '" data-dtp-m="' + k + '">' + pad2(k) + '</button>';
+          }
+          mmEl.innerHTML = mm;
+          scrollOn(hhEl);
+          scrollOn(mmEl);
+        }
+
+        function stampOf() {
+          return box.__sel.y + '-' + pad2(box.__sel.mo + 1) + '-' + pad2(box.__sel.d) + ' ' +
+            pad2(box.__sel.hh) + ':' + pad2(box.__sel.mi);
+        }
+
+        function apply() {
+          setStamp(box.__f, stampOf());
+        }
+
+        paintDays();
+        paintTime();
+
+        box.addEventListener('click', function (ev) {
+          var t = ev.target;
+          if (!t.closest) return;
+          if (t.closest('[data-dtp-prev]')) {
+            box.__view.mo -= 1;
+            if (box.__view.mo < 0) {
+              box.__view.mo = 11;
+              box.__view.y -= 1;
+            }
+            paintDays();
+            return;
+          }
+          if (t.closest('[data-dtp-next]')) {
+            box.__view.mo += 1;
+            if (box.__view.mo > 11) {
+              box.__view.mo = 0;
+              box.__view.y += 1;
+            }
+            paintDays();
+            return;
+          }
+          if (t.closest('[data-dtp-today]')) {
+            var iso = todayIso().split('-');
+            box.__sel.y = Number(iso[0]);
+            box.__sel.mo = Number(iso[1]) - 1;
+            box.__sel.d = Number(iso[2]);
+            box.__view = { y: box.__sel.y, mo: box.__sel.mo };
+            paintDays();
+            apply();
+            return;
+          }
+          var day = t.closest('[data-dtp-day]');
+          if (day) {
+            box.__sel.d = Number(day.getAttribute('data-dtp-day'));
+            paintDays();
+            apply();
+            return;
+          }
+          var hb = t.closest('[data-dtp-h]');
+          if (hb) {
+            box.__sel.hh = Number(hb.getAttribute('data-dtp-h'));
+            paintTime();
+            apply();
+            return;
+          }
+          var mb = t.closest('[data-dtp-m]');
+          if (mb) {
+            /* 点完分钟就收工：自动关面板，省一次「确定」 */
+            box.__sel.mi = Number(mb.getAttribute('data-dtp-m'));
+            paintTime();
+            apply();
+            closeDtp();
+            return;
+          }
+          if (t.closest('[data-dtp-clear]')) {
+            setStamp(box.__f, '');
+            closeDtp();
+            return;
+          }
+          if (t.closest('[data-dtp-ok]')) {
+            apply();
+            closeDtp();
+          }
+        });
+
+        dtpEl = box;
+      }
+
+      document.addEventListener('pointerdown', function (ev) {
+        if (!dtpEl) return;
+        var t = ev.target;
+        if (dtpEl.contains(t)) return;
+        if (!t.closest || !t.closest('[data-dtpick]')) closeDtp();
+      });
+
+      document.addEventListener('keydown', function (ev) {
+        if (dtpEl && ev.key === 'Escape') closeDtp();
+      });
+
+      /* ---- 基础数据下拉（自绘） ---- */
+
       /** 下拉数据源：人员 / 班组 / 作业单位 / 有限空间名称 / 部位
        *  人员带电话（选了自动回填联系电话）；名称带部位（选名称顺手补部位） */
       function pickSource(kind) {
@@ -3026,6 +3398,21 @@ var SVG = function (d) {
         );
       }
 
+      /** 日期 + 时间字段：可直接敲（20261229 0830 也认），也可以点右侧钟表选；留空＝这栏不填 */
+      function fldStamp(label, val, key, ph) {
+        return (
+          '<label class="ls-f"><span>' + esc(label) + '</span>' +
+          '<div class="ls-dt">' +
+          '<input class="ls-dt-in" data-pmdt="' + esc(key) + '" inputmode="numeric" value="' +
+          esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '" aria-label="' + esc(label) +
+          '" title="可以直接敲 20261229 0830，也可以点右侧钟表选；留空＝这一栏不填">' +
+          '<button type="button" class="ls-dt-pick" data-dtpick="' + esc(key) +
+          '" aria-label="打开日期时间选择" title="打开日期时间选择">' +
+          ICON_CLOCK +
+          '</button></div></label>'
+        );
+      }
+
       function secHtml(no, title, body, cls) {
         return (
           '<section class="ls-pm-sec' + (cls ? ' ' + cls : '') + '">' +
@@ -3104,7 +3491,7 @@ var SVG = function (d) {
           '<colgroup><col style="width:12%"><col style="width:13%"><col style="width:14%"><col style="width:13%"><col style="width:13%"><col style="width:17%"><col style="width:18%"></colgroup>' +
           '<thead>' + head + '</thead><tbody>' + std + rows + '</tbody></table></div>' +
           '<div class="ls-grid4">' +
-          fld('检测时间', p.gas.time, 'data-pmgas="time"', '2026-12-22 08:30') +
+          fldStamp('检测时间', p.gas.time, 'gas.time', '默认今天此刻，可清空') +
           fld('仪器编号', p.gas.meter, 'data-pmgas="meter"', '如：BX-2024-01') +
           fld('检测人', p.gas.tester, 'data-pmgas="tester"', '签字人姓名') +
           '<p class="ls-tip">竖向 ≥3 点（上下距顶底 ≤1 m、点距 ≤8 m；竖向 <2 m 设 2 点）；横向 ≥2 点（近端 ≥0.5 m、远端 ≥2 m）。</p>' +
@@ -3228,8 +3615,8 @@ var SVG = function (d) {
             '二',
             '作业时间与有效期',
             '<div class="ls-grid3">' +
-              fld('开始时间', p.timeFrom, 'data-pm="timeFrom" type="datetime-local"', '') +
-              fld('结束时间', p.timeTo, 'data-pm="timeTo" type="datetime-local"', '') +
+              fldStamp('开始时间', p.timeFrom, 'timeFrom', '可留空；点右侧钟表选') +
+              fldStamp('结束时间', p.timeTo, 'timeTo', '选开始时间自动 +12 h，可改') +
               '<p class="ls-tip">有效期 ≤12 h。超出审批时间／部位扩大／作业或监护人员变化／内容或工艺变化／环境条件较大变化 → 重新办票。</p>' +
               '</div>',
           ) +
@@ -3392,9 +3779,33 @@ var SVG = function (d) {
         }
       });
 
+      /* 时间框：敲完失焦 / 回车才收成 YYYY-MM-DD HH:MM 落库，Esc 还原（和日期格同一套脾气） */
+      altEl.addEventListener('focusout', function (ev) {
+        var t = ev.target;
+        if (t && t.getAttribute && t.hasAttribute('data-pmdt')) commitStamp(t);
+      });
+
+      altEl.addEventListener('keydown', function (ev) {
+        var t = ev.target;
+        if (!t || !t.getAttribute || !t.hasAttribute('data-pmdt')) return;
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          commitStamp(t);
+          t.blur();
+        } else if (ev.key === 'Escape') {
+          t.value = dtGet(t.getAttribute('data-pmdt'));
+          t.blur();
+        }
+      });
+
       altEl.addEventListener('click', function (ev) {
         var t = ev.target;
         if (!t || !t.closest) return;
+        var dtb = t.closest('[data-dtpick]');
+        if (dtb) {
+          openDtp(dtb);
+          return;
+        }
         var pk = t.closest('[data-pmpick]');
         if (pk) {
           openPpick(pk);
@@ -3438,8 +3849,7 @@ var SVG = function (d) {
       });
 
       /** 多行输入框跟着内容长高：进页面、打字、切换台账都要重新量 */
-      function fitTa(ta) {
-        ta.style.height = 'auto';
+      function fitTa(ta) {        ta.style.height = 'auto';
         ta.style.height = Math.max(32, ta.scrollHeight + 2) + 'px';
       }
 

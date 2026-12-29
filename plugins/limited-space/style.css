@@ -456,6 +456,279 @@
   pointer-events: none;
 }
 
+/* ---- 开始 / 结束 / 检测时间：输入 + 钟表按钮（与日期格同形），留空也算填了 ---- */
+
+.ls-dt {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ls-dt .ls-dt-in {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  padding-right: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ls-dt-pick {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--label-secondary);
+  cursor: pointer;
+  transition: background var(--duration-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.ls-dt-pick:hover {
+  background: var(--fill-quaternary, rgba(120, 120, 128, 0.12));
+  color: var(--label-primary);
+}
+
+.ls-dt-pick:focus-visible {
+  outline: 2px solid var(--system-blue);
+  outline-offset: 1px;
+}
+
+.ls-dt-pick svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 日期时间浮层：左日历 + 右「时 / 分」两列；选完分钟自己关 */
+.ls-dtp {
+  position: fixed;
+  z-index: 61;
+  width: 366px;
+  padding: 10px;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg-elevated, var(--bg-primary));
+  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.14));
+  color: var(--label-primary);
+}
+
+.ls-dtp-main {
+  display: flex;
+  gap: 10px;
+}
+
+.ls-dtp-cal {
+  flex: 0 0 auto;
+  width: 216px;
+}
+
+.ls-dtp-h {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.ls-dtp-h b {
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ls-dtp-nav {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-secondary);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ls-dtp-nav:hover {
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+}
+
+.ls-dtp-today {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--system-blue);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ls-dtp-today:hover {
+  background: rgba(0, 122, 255, 0.1);
+}
+
+.ls-dtp-wk {
+  display: grid;
+  grid-template-columns: repeat(7, 30px);
+  gap: 2px;
+  margin-bottom: 2px;
+}
+
+.ls-dtp-wk span {
+  text-align: center;
+  font-size: 11px;
+  color: var(--label-tertiary, var(--label-secondary));
+}
+
+.ls-dtp-days {
+  display: grid;
+  grid-template-columns: repeat(7, 30px);
+  gap: 2px;
+}
+
+.ls-dtp-pad {
+  height: 30px;
+}
+
+.ls-dtp-day {
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.ls-dtp-day:hover {
+  background: var(--bg-tertiary);
+}
+
+.ls-dtp-day.is-today {
+  color: var(--system-blue);
+  font-weight: 600;
+}
+
+.ls-dtp-day.is-on {
+  background: var(--system-blue);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ls-dtp-time {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ls-dtp-col {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ls-dtp-colh {
+  display: block;
+  padding: 0 0 4px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--label-secondary);
+}
+
+.ls-dtp-scroll {
+  height: 208px;
+  overflow-y: auto;
+  padding: 3px;
+  border: 1px solid var(--separator);
+  border-radius: 8px;
+}
+
+.ls-dtp-t {
+  display: block;
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-primary);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.ls-dtp-t:hover {
+  background: var(--bg-tertiary);
+}
+
+.ls-dtp-t.is-on {
+  background: var(--system-blue);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ls-dtp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--separator);
+}
+
+.ls-dtp-tip {
+  flex: 1 1 auto;
+  font-size: 11px;
+  color: var(--label-tertiary, var(--label-secondary));
+}
+
+.ls-dtp-ghost {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ls-dtp-ghost:hover {
+  color: var(--label-primary);
+}
+
+.ls-dtp-ok {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--system-blue);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ls-dtp-ok:hover {
+  filter: brightness(1.06);
+}
+
 /* ---- 可选可填的单元格（识别台账「部位」）：输入 + ▾，与日期格同形 ---- */
 
 .ls-cellpick {

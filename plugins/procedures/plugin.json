@@ -4,7 +4,7 @@
   "group": "安全检查",
   "icon": "❑",
   "description": "按工种与设备查阅安全操作规程，可导出整本或单篇交底表（Word / PDF）。",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "entry": "main.js",
   "style": "style.css",
   "order": 30,

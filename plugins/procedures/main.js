@@ -1207,7 +1207,7 @@
         '          <p class="proc-tip" data-unit-tip></p>' +
         '        </div>' +
         '      </div>' +
-        '      <p class="proc-hint-line">编号留空＝导出时自动取号；再导沿用本号，要新号点 ⟳。快捷键 Ctrl+F 搜条文、← → 换一篇。</p>' +
+        '      <p class="proc-hint-line">文书要素都可以留空，空着也能导出（日期默认今天，清掉就印空白线）。编号留空＝导出时自动取号；再导沿用本号，要新号点 ⟳。快捷键 Ctrl+F 搜条文、← → 换一篇。</p>' +
         '    </div>' +
         '  </div>' +
         '  <div class="proc-pick" data-pick hidden></div>' +
@@ -1973,15 +1973,8 @@
           return;
         }
         if (busy) return;
-        /* 交底表上「作业单位」是必填栏，空着导出来就是废单 */
-        if (!String(cover.unit || '').trim()) {
-          say('作业单位还空着，先在右栏选一家（或手输）再导出', true);
-          return;
-        }
-        if (!String(cover.director || '').trim()) {
-          say('安全总监还空着，签字栏没法打名字（或贴签名）', true);
-          return;
-        }
+        /* 文书要素一律允许留空：空着也能导，缺的地方在纸质件上手写补。
+           以前这里卡「作业单位 / 安全总监」必填，实际是拦住了「先把空表打出来」的用法。 */
         var cv = currentCover();
         cv.serial = sheetNo();
         runExport('交底表 ' + (fmt === 'docx' ? 'Word' : 'PDF'), function () {
