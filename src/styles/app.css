@@ -783,6 +783,53 @@ select {
   font-weight: var(--font-weight-regular);
 }
 
+/* ===== 把工具拖出宿主（独立窗口） ===== */
+/* 已经搬进独立窗口的导航项：图标留蓝色当身份，文字降一档、尾巴写「独立」 */
+.nav-item.is-detached {
+  color: var(--label-secondary);
+}
+
+.nav-item.is-detached .nav-icon {
+  color: var(--system-blue);
+}
+
+.nav-tail--out {
+  color: var(--system-blue);
+  font-weight: var(--font-weight-medium);
+}
+
+/* 按住导航项往外拖时跟手的小标签：pointer-events 关掉，绝不挡住拖动本身 */
+.drag-ghost {
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 10px;
+  border-radius: var(--radius-full);
+  background: var(--bg-primary);
+  color: var(--label-primary);
+  font-size: var(--text-footnote);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.18),
+    0 0 0 1px var(--separator);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.drag-ghost-name {
+  font-weight: var(--font-weight-medium);
+}
+
+.drag-ghost-hint {
+  color: var(--system-blue);
+}
+
+/* 独立窗口的外壳：没有侧栏，工具页自己铺满整窗（标题栏仍是那条 38px 的壳） */
+.shell--detached .workspace {
+  flex: 1;
+}
+
 /* ===== 主工作区 ===== */
 .workspace {
   display: flex;

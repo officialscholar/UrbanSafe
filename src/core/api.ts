@@ -41,6 +41,7 @@ import type {
   SafetyLogInput,
   PluginListResult,
   KbScanResult,
+  ToolWindowRef,
   TplScanResult,
   PluginEntry,
   HazardWorkBootstrap,
@@ -189,6 +190,18 @@ export const api = {
 
   revealFile: (path: string): Promise<void> =>
     isTauri() ? invokeCore<void>('reveal_file', { path }) : mockApi.revealFile(),
+
+  /* 工具独立窗口：导航里把工具拖出宿主，功能与导航里完全一致，只是换了个窗口画 */
+  toolWindowOpen: (tool: string, title: string): Promise<string> =>
+    isTauri()
+      ? invokeCore<string>('tool_window_open', { tool, title })
+      : Promise.reject(new Error('浏览器预览没有独立窗口，请在桌面端操作')),
+
+  toolWindowList: (): Promise<ToolWindowRef[]> =>
+    isTauri() ? invokeCore<ToolWindowRef[]>('tool_window_list') : Promise.resolve([]),
+
+  toolWindowClose: (tool: string): Promise<void> =>
+    isTauri() ? invokeCore<void>('tool_window_close', { tool }) : Promise.resolve(),
 
   /** 库文件最近改动时间（毫秒）：用来发现「外部（CLI / agent）改过库」 */
   dbStamp: (): Promise<number> =>

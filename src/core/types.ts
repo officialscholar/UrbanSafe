@@ -886,3 +886,12 @@ export interface UpdateProgress {
   /** 总字节；HTTP 没给 Content-Length 时为 0 */
   total: number;
 }
+
+
+/** 一个被拖出宿主的工具窗口（宿主据此把导航项标成「独立」，点击时叫到前面） */
+export interface ToolWindowRef {
+  /** Tauri 窗口 label，形如 tool-limitedspace-1a2b3c4d */
+  label: string;
+  /** 工具 id，与 ToolManifest.id 同一口径（插件带 plugin: 前缀） */
+  tool: string;
+}

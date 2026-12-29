@@ -34,6 +34,12 @@ use urbsafe_core::{
 
 mod cli;
 
+/// 被拖出宿主的工具窗口：`(窗口 label, 工具 id)`。
+///
+/// 只存在内存里，不落库：窗口本来就活不过重启，落库反而会留下一堆「幽灵窗口」。
+/// 关窗（用户点交通灯）与主窗口一起退出时都从这里摘掉，宿主据此把工具收回导航。
+static TOOL_WINDOWS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
 struct AppState {
     conn: Mutex<Connection>,
     db_path: PathBuf,
@@ -203,6 +209,96 @@ fn reveal_file(path: String) -> Result<(), String> {
 #[tauri::command(async)]
 fn open_url(url: String) -> Result<(), String> {
     urbsafe_core::api::open_url(&url)
+}
+
+/* ---------------- 工具独立窗口（在导航里把某个工具拖出宿主） ---------------- */
+
+/// 工具 id → 窗口 label：只留 ASCII 字母数字，再拼一段 FNV 散列。
+/// 满足 Tauri 对 label 的字符要求，同一个工具每次算出来都一样——
+/// 所以「再拖一次」等于叫到前面，不会开出第二份。
+fn tool_window_label(tool: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in tool.as_bytes() {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let slug: String = tool
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .take(12)
+        .collect();
+    let slug = if slug.is_empty() {
+        "tool".to_string()
+    } else {
+        slug.to_ascii_lowercase()
+    };
+    format!("tool-{slug}-{:08x}", hash as u32)
+}
+
+/// 工具 id 塞进 URL 的 query：只转义不安全字节（工具 id 形如 `plugin:kb-docs`，冒号留着能用）
+fn url_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b':' | b'/' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// 拖出宿主：给这个工具开一个独立窗口；已开着就只叫到前面，绝不开第二份。
+#[tauri::command(async)]
+fn tool_window_open(app: tauri::AppHandle, tool: String, title: String) -> Result<String, String> {
+    let label = tool_window_label(&tool);
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+        return Ok(label);
+    }
+    // 同一个前端 bundle，只多一个 `?detach=<工具 id>`：独立窗口里只画这一个工具，
+    // 数据、插件、导出全部走同一套底座命令，功能不打折。
+    let url = format!("index.html?detach={}", url_escape(&tool));
+    let win = tauri::WebviewWindowBuilder::new(&app, label.clone(), tauri::WebviewUrl::App(url.into()))
+        .title(&title)
+        // 与主窗口同一套壳：无系统边框，交通灯由界面自己画（见 capabilities\tool-windows.json）
+        .decorations(false)
+        .shadow(true)
+        .inner_size(1120.0, 800.0)
+        .min_inner_size(760.0, 520.0)
+        .disable_drag_drop_handler()
+        .build()
+        .map_err(|e| format!("打开独立窗口失败：{e}"))?;
+    let _ = win.set_focus();
+    if let Ok(mut list) = TOOL_WINDOWS.lock() {
+        list.retain(|(l, _)| l != &label);
+        list.push((label.clone(), tool));
+    }
+    Ok(label)
+}
+
+/// 现在有哪些工具在独立窗口里（宿主启动时对齐一次，之后靠 tool-window-closed 事件）
+#[tauri::command(async)]
+fn tool_window_list() -> Result<serde_json::Value, String> {
+    let list = TOOL_WINDOWS.lock().map_err(|e| e.to_string())?;
+    let items: Vec<serde_json::Value> = list
+        .iter()
+        .map(|(label, tool)| serde_json::json!({ "label": label, "tool": tool }))
+        .collect();
+    Ok(serde_json::json!(items))
+}
+
+/// 把独立窗口收回去（界面上的「收回宿主」用它；点交通灯关闭走同一条 Destroyed 广播）
+#[tauri::command(async)]
+fn tool_window_close(app: tauri::AppHandle, tool: String) -> Result<(), String> {
+    let label = tool_window_label(&tool);
+    if let Some(win) = app.get_webview_window(&label) {
+        win.close().map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// 软件更新：查最新发布 / 下载更新包。走命令分发层，CLI 也能核对。
@@ -1355,6 +1451,43 @@ fn main() {
             });
             Ok(())
         })
+        // 工具窗口的生死都从这里过一道：
+        //   · 某个工具窗口被关掉 → 摘掉登记、通知宿主把它收回导航、并把主窗口叫到前面；
+        //   · 主窗口被关掉（用户点红点）→ 连同所有工具窗口一起收掉。否则按 Tauri 的
+        //     「最后一个窗口关闭才退出」规则，程序会只剩几个孤儿工具窗在那儿活着。
+        .on_window_event(|window, event| {
+            if !matches!(event, tauri::WindowEvent::Destroyed) {
+                return;
+            }
+            use tauri::Emitter;
+            let app = window.app_handle();
+            let label = window.label().to_string();
+            if label == "main" {
+                let labels: Vec<String> = app
+                    .webview_windows()
+                    .keys()
+                    .filter(|l| l.starts_with("tool-"))
+                    .cloned()
+                    .collect();
+                for l in labels {
+                    if let Some(w) = app.get_webview_window(&l) {
+                        let _ = w.close();
+                    }
+                }
+                return;
+            }
+            if !label.starts_with("tool-") {
+                return;
+            }
+            if let Ok(mut list) = TOOL_WINDOWS.lock() {
+                list.retain(|(l, _)| l != &label);
+            }
+            let _ = app.emit_to("main", "tool-window-closed", label);
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.unminimize();
+                let _ = main.set_focus();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             bootstrap,
             dashboard_stats,
@@ -1367,6 +1500,9 @@ fn main() {
             signature_delete,
             reveal_file,
             open_url,
+            tool_window_open,
+            tool_window_list,
+            tool_window_close,
             app_version,
             update_check,
             update_download,

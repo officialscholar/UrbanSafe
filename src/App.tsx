@@ -39,6 +39,18 @@ export default function App() {
   /** 从 plugins\ 目录扫出来的插件（每个文件夹算一个工具） */
   const [plugins, setPlugins] = useState<LoadedPlugin[]>([]);
   const [pluginNote, setPluginNote] = useState<string | null>(null);
+  /** 已经拖出宿主的工具：工具 id → 窗口 label（关窗时从这里摘掉，工具收回导航） */
+  const [detached, setDetached] = useState<Record<string, string>>({});
+  const detachedRef = useRef<Record<string, string>>({});
+  detachedRef.current = detached;
+  /** 拖出 / 收回时的一句说明，别让页面「莫名其妙少了一个工具」 */
+  const [detachNote, setDetachNote] = useState<string | null>(null);
+  /** 正在把导航项往外拖：跟手的小标签，松手前给人看它在干什么 */
+  const [ghost, setGhost] = useState<{ x: number; y: number; name: string } | null>(null);
+  const dragRef = useRef<{ id: string; name: string; x: number; y: number } | null>(null);
+  /** 拖完那一下会跟着来一次 click：压住它，免得刚拖出去又把页面切回这一页 */
+  const suppressClickRef = useRef(0);
+  const sidebarRef = useRef<HTMLElement | null>(null);
 
   /* 这两个函数会作为 props 交给插件宿主，必须稳定：
      插件宿主的 effect 依赖它们，一旦每次渲染都换新引用，插件就会被反复重挂，
@@ -106,6 +118,66 @@ export default function App() {
       alive = false;
     };
   }, []);
+
+  /* 工具独立窗口：启动时对齐一次（上一次运行拖出去的窗口已经不在了），
+     之后靠宿主广播的 `tool-window-closed` 把工具收回导航——
+     这就是「关掉独立窗口 = 回到宿主界面」的那一半。 */
+  useEffect(() => {
+    if (!isTauri()) return;
+    let alive = true;
+    api
+      .toolWindowList()
+      .then((list) => {
+        if (!alive) return;
+        const map: Record<string, string> = {};
+        list.forEach((w) => {
+          map[w.tool] = w.label;
+        });
+        setDetached(map);
+      })
+      .catch(() => undefined);
+
+    let unlisten: (() => void) | undefined;
+    void (async () => {
+      const { listen } = await import('@tauri-apps/api/event');
+      const un = await listen<string>('tool-window-closed', (ev) => {
+        if (!alive) return;
+        const label = ev.payload;
+        const entry = Object.entries(detachedRef.current).find(([, l]) => l === label);
+        if (!entry) return;
+        const [toolId] = entry;
+        setDetached((prev) => {
+          const next = { ...prev };
+          delete next[toolId];
+          return next;
+        });
+        // 窗口关了就把工具重新显示在主窗口里，别让人再点一次导航
+        setActiveIdState(toolId);
+        window.location.hash = toolId;
+        setDetachNote(null);
+      });
+      if (alive) unlisten = un;
+      else un();
+    })();
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
+
+  /** 把一个工具搬进独立窗口：宿主同时让位到总览，免得两处同时编辑同一页 */
+  const detachTool = async (t: ToolManifest) => {
+    try {
+      const label = await api.toolWindowOpen(t.id, `UrbanSafe · ${t.name}`);
+      setDetached((prev) => ({ ...prev, [t.id]: label }));
+      if (t.id === activeId) openTool('overview');
+      setDetachNote(
+        `「${t.name}」已经在独立窗口里打开了：拖标题栏可以挪位置，关掉那个窗口它会回到这里。`,
+      );
+    } catch (e) {
+      setDetachNote(`拖出失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   /** 工具内切换工程后刷新外壳（工程编号、总览数据都跟着变） */
   const reloadBoot = useCallback(async () => {
@@ -250,7 +322,7 @@ export default function App() {
     <div className="shell">
       <TitleBar title={active ? `UrbanSafe · ${active.name}` : 'UrbanSafe'} />
       <div className="app">
-        <aside className="sidebar">
+        <aside className="sidebar" ref={sidebarRef}>
           <div className="brand">
             <div className="brand-mark" aria-hidden="true">
               US
@@ -285,9 +357,56 @@ export default function App() {
                       if (el) navItemRefs.current.set(t.id, el);
                       else navItemRefs.current.delete(t.id);
                     }}
-                    className={`nav-item${t.id === activeId ? ' is-active' : ''}`}
-                    onClick={() => t.status === 'ready' && openTool(t.id)}
+                    className={`nav-item${t.id === activeId ? ' is-active' : ''}${
+                      detached[t.id] ? ' is-detached' : ''
+                    }`}
+                    /* 按住往外拖 = 把这个工具搬进独立窗口；已经搬出去的，点一下只是叫到前面 */
+                    onPointerDown={(e) => {
+                      if (!isTauri() || t.status !== 'ready' || e.button !== 0) return;
+                      dragRef.current = { id: t.id, name: t.name, x: e.clientX, y: e.clientY };
+                      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                    }}
+                    onPointerMove={(e) => {
+                      const d = dragRef.current;
+                      if (!d || d.id !== t.id) return;
+                      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+                      setGhost({ x: e.clientX, y: e.clientY, name: d.name });
+                      // 越过侧栏外沿就算拖出去了：当场开窗，不等松手
+                      // （松手的那一刻指针可能已经在窗口外面，那种 pointerup 收不到）
+                      const edge = sidebarRef.current?.getBoundingClientRect().right ?? 208;
+                      if (e.clientX > edge + 16) {
+                        dragRef.current = null;
+                        setGhost(null);
+                        suppressClickRef.current = Date.now() + 400;
+                        void detachTool(t);
+                      }
+                    }}
+                    onPointerUp={() => {
+                      dragRef.current = null;
+                      setGhost(null);
+                    }}
+                    onPointerCancel={() => {
+                      dragRef.current = null;
+                      setGhost(null);
+                    }}
+                    onClick={() => {
+                      if (Date.now() < suppressClickRef.current) return;
+                      if (t.status !== 'ready') return;
+                      if (detached[t.id]) {
+                        // 已在独立窗口：点导航就把那个窗口叫到前面，不开第二份
+                        void api
+                          .toolWindowOpen(t.id, `UrbanSafe · ${t.name}`)
+                          .catch(() => undefined);
+                        return;
+                      }
+                      openTool(t.id);
+                    }}
                     disabled={t.status !== 'ready'}
+                    title={
+                      detached[t.id]
+                        ? `${t.name}：已在独立窗口里，点击叫到前面`
+                        : `${t.name}：按住往右拖出侧栏，可以拖成独立窗口`
+                    }
                     aria-current={t.id === activeId ? 'page' : undefined}
                   >
                     <span className="nav-icon" aria-hidden="true">
@@ -295,6 +414,7 @@ export default function App() {
                     </span>
                     <span>{t.name}</span>
                     {t.status !== 'ready' ? <span className="nav-tail">待接入</span> : null}
+                    {detached[t.id] ? <span className="nav-tail nav-tail--out">独立</span> : null}
                   </button>
                 ))}
               </nav>
@@ -355,6 +475,20 @@ export default function App() {
                 </div>
               </div>
             ) : null}
+            {detachNote ? (
+              <div className="startup-note">
+                <div className="notice">
+                  <span>{detachNote}</span>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    onClick={() => setDetachNote(null)}
+                  >
+                    知道了
+                  </button>
+                </div>
+              </div>
+            ) : null}
             <div className="page-slide" key={activeId} data-dir={dir}>
               {error ? (
                 <div className="canvas-inner">
@@ -404,6 +538,17 @@ export default function App() {
           </div>
         </main>
       </div>
+      {/* 拖出独立窗口时跟手的小标签：让「按住往左拖」这个手势自己说明白 */}
+      {ghost ? (
+        <div
+          className="drag-ghost"
+          style={{ left: ghost.x + 14, top: ghost.y + 16 }}
+          aria-hidden="true"
+        >
+          <span className="drag-ghost-name">{ghost.name}</span>
+          <span className="drag-ghost-hint">拖出侧栏 · 独立窗口</span>
+        </div>
+      ) : null}
     </div>
   );
 }

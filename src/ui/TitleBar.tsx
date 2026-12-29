@@ -83,7 +83,12 @@ function ThemeSwitch() {
   );
 }
 
-export function TitleBar({ title = 'UrbanSafe' }: { title?: string }) {
+/**
+ * @param lead 左边那一组「外观切换 + 检查更新」要不要显示。
+ *   独立窗口里关掉：换外观只影响这一个窗口，反而让人以为整个软件都变了；
+ *   检查更新也不该在几个窗口里各查一次。交通灯始终保留。
+ */
+export function TitleBar({ title = 'UrbanSafe', lead = true }: { title?: string; lead?: boolean }) {
   const tauri = isTauri();
   const [maximized, setMaximized] = useState(false);
 
@@ -117,8 +122,12 @@ export function TitleBar({ title = 'UrbanSafe' }: { title?: string }) {
   return (
     <div className="titlebar" data-tauri-drag-region>
       <div className="titlebar-lead" data-tauri-drag-region>
-        <ThemeSwitch />
-        <UpdateCheck />
+        {lead ? (
+          <>
+            <ThemeSwitch />
+            <UpdateCheck />
+          </>
+        ) : null}
       </div>
       <div className="titlebar-title" data-tauri-drag-region>
         {title}
