@@ -1189,13 +1189,11 @@
         '        </div>' +
         '        <label class="proc-field"><span>封面日期</span><input class="input" type="date" data-cover="date"></label>' +
         '        <label class="proc-field"><span>交底时间</span><input class="input" type="date" data-cover="sheetDate"></label>' +
-        '        <div class="proc-field"><span>安全总监</span>' +
+        '        <div class="proc-field"><span>安全总监<span class="proc-sigslot" data-sig-slot></span></span>' +
         '          <div class="proc-inline">' +
         '            <input class="input" data-cover="director" placeholder="姓名，手输或下拉选">' +
         '            <button type="button" class="proc-mini" data-act="pick-director" title="从签名库里选" aria-label="从签名库里选">' + ICON_CHEV + '</button>' +
-        '            <button type="button" class="proc-flag" data-act="toggle-sign" aria-pressed="false" title="导出时贴签名图">' + ICON_PEN + '</button>' +
         '          </div>' +
-        '          <p class="proc-tip" data-sig-tip></p>' +
         '        </div>' +
         '        <label class="proc-field"><span>公司名称</span><input class="input" data-cover="company" placeholder="施工单位全称"></label>' +
         '        <label class="proc-field"><span>项目名称</span><input class="input" data-cover="project" placeholder="工程名称"></label>' +
@@ -1229,9 +1227,8 @@
       var menuBtn = $('[data-act="menu"]');
       var pickEl = $('[data-pick]');
       var nextSerialEl = $('[data-next-serial]');
-      var sigTipEl = $('[data-sig-tip]');
+      var sigSlot = $('[data-sig-slot]');
       var unitTipEl = $('[data-unit-tip]');
-      var signBtn = $('[data-act="toggle-sign"]');
       var searchEl = $('[data-search]');
       var fieldsEl = el.querySelector('.proc-fields');
 
@@ -1368,19 +1365,28 @@
         return null;
       }
 
+      /* 签字开关和「检查记录」同一套：只有这个人存了签名图才出现，贴在字段名后面，
+         蓝底写「签名」＝导出时贴图，虚线写「文字」＝打印姓名，两种状态都看得见 */
       function paintSig() {
+        if (!sigSlot) return;
         var s = sigFor(cover.director);
-        var on = cover.directorSign === '1';
-        if (signBtn) {
-          signBtn.classList.toggle('is-on', !!(on && s));
-          signBtn.setAttribute('aria-pressed', on && s ? 'true' : 'false');
-          signBtn.disabled = !s;
-          signBtn.title = s ? '导出时贴签名图' : '这个姓名还没有签名图（去「基础数据 · 人员台账」上传）';
+        if (!s) {
+          sigSlot.innerHTML = '';
+          return;
         }
-        if (!sigTipEl) return;
-        if (!String(cover.director || '').trim()) sigTipEl.textContent = '签名库里有 ' + sigs.length + ' 个人，可点 ▾ 选';
-        else if (!s) sigTipEl.textContent = '「' + cover.director + '」没有签名图，只能打印姓名';
-        else sigTipEl.textContent = on ? '导出时贴签名图，不打印姓名' : '有签名图，点 ✍ 可改成贴签名';
+        var on = cover.directorSign === '1';
+        var name = String(cover.director || '').trim();
+        sigSlot.innerHTML =
+          '<button type="button" class="sig-toggle ' + (on ? 'on' : 'off') + '" data-act="toggle-sign" aria-pressed="' +
+          (on ? 'true' : 'false') + '" aria-label="' +
+          (on ? '这一栏导出时贴电子签名，点一下改用文字' : '这一栏导出时用文字，点一下改贴电子签名') +
+          '" title="' +
+          (on
+            ? '导出时这一栏贴「' + esc(name) + '」的电子签名，点一下改成打名字'
+            : '导出时这一栏打「' + esc(name) + '」三个字，点一下改成贴电子签名') +
+          '"><span class="sig-ink" aria-hidden="true">✍</span><span class="sig-word">' +
+          (on ? '签名' : '文字') +
+          '</span></button>';
       }
 
       /* --- 下拉选择面板（自绘，和导出菜单同一套样式；不用原生 datalist / select） --- */

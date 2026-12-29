@@ -270,18 +270,23 @@
 }
 .proc-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .proc-field > span {
+  display: flex;
+  align-items: center;
+  gap: 0;
   font-size: var(--text-caption1);
   color: var(--label-secondary);
   font-weight: var(--font-weight-medium);
 }
+/* 签字开关（宿主的 .sig-toggle）挂在字段名后面，与字段名同中线 */
+.proc-sigslot { display: inline-flex; align-items: center; }
+.proc-sigslot:empty { display: none; }
 .proc-field .input { width: 100%; height: 44px; }
 .proc-meta .proc-hint-line { margin-top: var(--space-3); padding-top: var(--space-3); flex: none; }
 
 /* 输入 + 小方按钮同一行 */
 .proc-inline { display: flex; align-items: center; gap: var(--space-1); }
 .proc-inline .input { flex: 1; min-width: 0; }
-.proc-mini,
-.proc-flag {
+.proc-mini {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -297,19 +302,9 @@
   cursor: pointer;
   transition: background 160ms var(--ease-out, ease-out), color 160ms var(--ease-out, ease-out);
 }
-.proc-mini svg,
-.proc-flag svg { width: 16px; height: 16px; display: block; }
-.proc-mini:hover,
-.proc-flag:hover { background: var(--fill-quaternary); color: var(--label-primary); }
-.proc-mini:focus-visible,
-.proc-flag:focus-visible { outline: 2px solid var(--system-blue); outline-offset: -2px; }
-.proc-flag.is-on {
-  background: var(--system-blue);
-  border-color: var(--system-blue);
-  color: #fff;
-}
-.proc-flag:disabled { opacity: 0.4; cursor: default; }
-.proc-flag:disabled:hover { background: var(--bg-secondary); color: var(--label-secondary); }
+.proc-mini svg { width: 16px; height: 16px; display: block; }
+.proc-mini:hover { background: var(--fill-quaternary); color: var(--label-primary); }
+.proc-mini:focus-visible { outline: 2px solid var(--system-blue); outline-offset: -2px; }
 
 .proc-tip {
   margin: 0;
