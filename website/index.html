@@ -6,14 +6,14 @@
     <title>UrbanSafe · 房屋市政工程安全管理台账</title>
     <meta
       name="description"
-      content="UrbanSafe 是一款面向房屋市政工程现场的安全管理台账软件：检查记录、隐患台账、违约处罚、有限空间、操作规程、资料清单与数据备份，一处填写，文书自动生成。Windows 桌面端，数据全本地，开源免费。"
+      content="UrbanSafe 是一款面向房屋市政工程现场的安全管理台账软件：检查记录、隐患台账、违约处罚、有限空间、操作规程、资料清单、资料模板与数据备份，一处填写，文书自动生成。Windows 桌面端，数据全本地，开源免费。"
     />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <meta property="og:title" content="UrbanSafe · 房屋市政工程安全管理台账" />
     <meta
       property="og:description"
-      content="一处填写，文书自动齐。检查记录、隐患台账、违约处罚、有限空间等 12 个工具的桌面台账软件。"
+      content="一处填写，文书自动齐。检查记录、隐患台账、违约处罚、有限空间等 13 个工具的桌面台账软件。"
     />
     <meta property="og:type" content="website" />
     <link rel="icon" href="assets/icon.png" type="image/png" />
@@ -56,7 +56,7 @@
         <h1>一处填写，<span class="grad">文书自动齐</span></h1>
         <p class="hero-sub">
           面向房屋市政工程现场的安全管理台账：检查记录、隐患台账、违约处罚、有限空间、操作规程、
-          资料清单与数据备份，一套数据、一处录入，检查记录三件套、处罚单、隐患台账 CSV 一键导出。
+          资料清单、资料模板与数据备份，一套数据、一处录入，检查记录三件套、处罚单、隐患台账 CSV 一键导出。
         </p>
         <div class="hero-cta">
           <a class="btn btn-primary" data-download href="https://github.com/officialscholar/UrbanSafe/releases/latest">
@@ -67,8 +67,8 @@
           </a>
         </div>
         <p class="hero-meta">
-          <span>最新版本 <b data-version>v0.2.0</b></span>
-          <span data-size>约 4.7 MB 便携版</span>
+          <span>最新版本 <b data-version>v0.2.1</b></span>
+          <span data-size>约 4.8 MB 便携版</span>
           <span>Windows 10 / 11（x64）</span>
           <span>免安装</span>
         </p>
@@ -118,7 +118,7 @@
                   <path d="M13.5 17h7M17 13.5v7" />
                 </svg>
               </span>
-              <h3>12 个工具共用一套基础数据</h3>
+              <h3>13 个工具共用一套基础数据</h3>
               <p>工程、参建单位、班组、人员、部位树、危大工程维护一次，检查记录、处罚单、台账、文书里的单位与人名自动带出，不用反复粘贴。</p>
             </article>
           </div>
@@ -145,6 +145,10 @@
                 <a class="tool-chip" href="#t-kb">
                   <span class="dot">知</span>
                   <span><b>知识合集</b><small>规范知识库与资料文档，站内检索阅读</small></span>
+                </a>
+                <a class="tool-chip" href="#t-templates">
+                  <span class="dot">模</span>
+                  <span><b>资料模板</b><small>程序目录里的模板库，按分类折叠、双击打开</small></span>
                 </a>
               </div>
             </article>
@@ -221,6 +225,7 @@
           <a href="#t-procedures">操作规程</a>
           <a href="#t-docs">资料清单</a>
           <a href="#t-kb">知识合集</a>
+          <a href="#t-templates">资料模板</a>
           <a href="#t-risk">风险辨识</a>
           <a href="#t-basic">基础数据</a>
           <a href="#t-backup">数据备份</a>
@@ -389,7 +394,25 @@
             </div>
           </article>
 
-          <article class="feature flip" id="t-risk">
+          <article class="feature flip" id="t-templates">
+            <div class="feature-text">
+              <h3>资料模板</h3>
+              <p class="lede">制度、协议、责任书这些反复要用的模板，按分类收进程序目录，用的时候一找就到。</p>
+              <ul class="bullets">
+                <li>一个子文件夹＝一个分类：往程序目录的 <code style="font-family: var(--font-mono); font-size: 13px">资料模板\</code> 里建目录、放文件就行，软件只读名字不读内容</li>
+                <li>左栏分类可折叠，支持搜索；点文件名直接用系统默认程序打开</li>
+                <li>文件与分类都能就地改名，分类改名即改磁盘上的文件夹名</li>
+                <li>删除不丢：进同目录的 <code style="font-family: var(--font-mono); font-size: 13px">_回收站\</code>，想找回来拖回去即可</li>
+                <li>左栏宽窄可以拖，调过之后下次打开还是那个宽度</li>
+              </ul>
+              <div class="tag-row"><span class="tag">分类折叠</span><span class="tag">就地改名</span><span class="tag">回收站</span></div>
+            </div>
+            <div class="feature-shot">
+              <div class="window"><img src="assets/shots/templates.png" alt="资料模板页：按分类折叠的模板清单" width="1680" height="1100" loading="lazy" data-zoom /></div>
+            </div>
+          </article>
+
+          <article class="feature" id="t-risk">
             <div class="feature-text">
               <h3>风险辨识</h3>
               <p class="lede">按作业活动拆危险源，做 LEC 评价并落管控措施，风险分级一目了然。</p>
@@ -406,7 +429,7 @@
             </div>
           </article>
 
-          <article class="feature" id="t-basic">
+          <article class="feature flip" id="t-basic">
             <div class="feature-text">
               <h3>基础数据</h3>
               <p class="lede">所有工具的数据都挂在这条工程下：单位、班组、人员、部位树、危大工程，维护一次全局复用。</p>
@@ -423,7 +446,7 @@
             </div>
           </article>
 
-          <article class="feature flip" id="t-backup">
+          <article class="feature" id="t-backup">
             <div class="feature-text">
               <h3>数据备份</h3>
               <p class="lede">台账是本地文件，所以备份必须可靠：每日自动一份，手动可随时加一份，恢复走"重启后换库"。</p>
@@ -457,9 +480,9 @@
               </a>
             </div>
             <dl class="dl-meta">
-              <div><dt>最新版本</dt><dd data-version>v0.2.0</dd></div>
-              <div><dt>发布时间</dt><dd data-date>2026-12-20</dd></div>
-              <div><dt>文件大小</dt><dd data-size>约 4.7 MB</dd></div>
+              <div><dt>最新版本</dt><dd data-version>v0.2.1</dd></div>
+              <div><dt>发布时间</dt><dd data-date>2026-12-29</dd></div>
+              <div><dt>文件大小</dt><dd data-size>约 4.8 MB</dd></div>
               <div><dt>运行环境</dt><dd>Windows 10 / 11 · x64</dd></div>
               <div><dt>许可</dt><dd>AGPL-3.0-or-later</dd></div>
             </dl>

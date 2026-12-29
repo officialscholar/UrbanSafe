@@ -4,7 +4,7 @@
 
 房屋市政工程安全管理工具合集。一套共同的数据底座，每个工具一个独立界面，基于底座持续扩展。
 
-**最新版本 v0.1.4** · [官网与下载](https://officialscholar.github.io/UrbanSafe/) · [下载最新便携版](https://github.com/officialscholar/UrbanSafe/releases/latest) · [发布记录](https://github.com/officialscholar/UrbanSafe/releases)
+**最新版本 v0.2.1** · [官网与下载](https://officialscholar.github.io/UrbanSafe/) · [下载最新便携版](https://github.com/officialscholar/UrbanSafe/releases/latest) · [发布记录](https://github.com/officialscholar/UrbanSafe/releases)
 
 - 桌面端：Tauri 2（Rust + WebView2）
 - 前端：React 18 + TypeScript + Vite
