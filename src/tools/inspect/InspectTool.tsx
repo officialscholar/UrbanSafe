@@ -385,6 +385,8 @@ export default function InspectTool({ projectId }: { projectId: string }) {
   const [opinionOpen, setOpinionOpen] = useState(false);
   // 右栏「文书要素」可以收起，腾出地方看「已录检查」；默认展开
   const [essOpen, setEssOpen] = useState(true);
+  /** 已录检查按月折叠：记「这个月是开还是关」，没记过的默认按位置决定（只展开最新那个月） */
+  const [monthOpen, setMonthOpen] = useState<Record<string, boolean>>({});
   const [confirmDelete, setConfirmDelete] = useState<Inspection | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   /** 选「.urbsafe.json」交换文件用的隐藏 input */
@@ -476,6 +478,25 @@ export default function InspectTool({ projectId }: { projectId: string }) {
     setDraft((d) => ({ ...d, [key]: value }));
     setDirty(true);
   };
+
+  /** 已录检查按月分组（列表已按日期倒序，所以最新那个月排在最前） */
+  const monthGroups = useMemo(() => {
+    const groups: { key: string; label: string; items: Inspection[] }[] = [];
+    const at = new Map<string, number>();
+    list.forEach((p) => {
+      const m = /^(\d{4})-(\d{2})/.exec(p.checkDate || '');
+      const key = m ? `${m[1]}-${m[2]}` : 'none';
+      const label = m ? `${Number(m[1])} 年 ${Number(m[2])} 月` : '日期未填';
+      let i = at.get(key);
+      if (i === undefined) {
+        i = groups.length;
+        at.set(key, i);
+        groups.push({ key, label, items: [] });
+      }
+      groups[i].items.push(p);
+    });
+    return groups;
+  }, [list]);
 
   /** 签字位：有签名图的人可点 ✍ 切换「贴签名 / 只打名字」；验证人不是签字贴图位，用普通字段 */
   const signField = (
@@ -1466,63 +1487,97 @@ export default function InspectTool({ projectId }: { projectId: string }) {
             {list.length === 0 ? (
               <Empty icon="☑" title="还没录过检查" hint="左边填好内容保存，就会出现在这里" />
             ) : (
-              <div className="stack" style={{ gap: 'var(--space-2)' }}>
-                {list.map((p) => (
-                  <div
-                    key={p.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 'var(--space-2)',
-                      padding: 'var(--space-2) 0',
-                      borderTop: '1px solid var(--separator)',
-                    }}
-                  >
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        className="mono"
-                        style={{ fontSize: 'var(--text-caption)', color: 'var(--label-secondary)' }}
+              <div className="stack" style={{ gap: 'var(--space-3)' }}>
+                {monthGroups.map((g, gi) => {
+                  /* 没手动点过的月按位置定：只展开最新那个月，其余收起，右栏不至于一年下来拖得老长 */
+                  const open = monthOpen[g.key] ?? gi === 0;
+                  return (
+                    <div key={g.key}>
+                      <button
+                        type="button"
+                        className="rec-month"
+                        aria-expanded={open}
+                        aria-label={`${g.label}，${g.items.length} 次检查，${open ? '点一下收起' : '点一下展开'}`}
+                        title={open ? '收起这个月' : '展开这个月'}
+                        onClick={() => setMonthOpen((m) => ({ ...m, [g.key]: !open }))}
                       >
-                        {p.serial}
-                      </div>
-                      <div style={{ fontWeight: 600 }}>
-                        {p.checkDate} · {p.checkTypes.join('/')}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 'var(--text-caption)',
-                          color: 'var(--label-secondary)',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {p.hazards.length} 条隐患 · {p.respUnit || '未填受检单位'}
-                      </div>
+                        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            d="M6 9l6 6 6-6"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span className="rec-month-name">{g.label}</span>
+                        <span className="rec-month-count">{g.items.length} 次</span>
+                      </button>
+                      {open
+                        ? g.items.map((p) => (
+                            <div
+                              key={p.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: 'var(--space-2)',
+                                padding: 'var(--space-2) 0',
+                                borderTop: '1px solid var(--separator)',
+                              }}
+                            >
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div
+                                  className="mono"
+                                  style={{
+                                    fontSize: 'var(--text-caption)',
+                                    color: 'var(--label-secondary)',
+                                  }}
+                                >
+                                  {p.serial}
+                                </div>
+                                <div style={{ fontWeight: 600 }}>
+                                  {p.checkDate} · {p.checkTypes.join('/')}
+                                </div>
+                                <div
+                                  style={{
+                                    fontSize: 'var(--text-caption)',
+                                    color: 'var(--label-secondary)',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {p.hazards.length} 条隐患 · {p.respUnit || '未填受检单位'}
+                                </div>
+                              </div>
+                              <Button
+                                size="sm"
+                                variant="quiet"
+                                onClick={() => {
+                                  setDraft(toInput(p));
+                                  setDirty(false);
+                                  setSavedAt('');
+                                  setMessage(null);
+                                  setSlot('record');
+                                }}
+                              >
+                                打开
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="quiet"
+                                aria-label={`删除 ${p.serial}`}
+                                onClick={() => setConfirmDelete(p)}
+                              >
+                                ✕
+                              </Button>
+                            </div>
+                          ))
+                        : null}
                     </div>
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      onClick={() => {
-                        setDraft(toInput(p));
-                        setDirty(false);
-                        setSavedAt('');
-                        setMessage(null);
-                        setSlot('record');
-                      }}
-                    >
-                      打开
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="quiet"
-                      aria-label={`删除 ${p.serial}`}
-                      onClick={() => setConfirmDelete(p)}
-                    >
-                      ✕
-                    </Button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
             <div className="section-block">
