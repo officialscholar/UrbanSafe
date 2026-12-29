@@ -860,6 +860,32 @@ select {
   font-size: var(--text-caption1);
 }
 
+/* 飞出去以后的那张小卡片：宿主开一扇 240×46 的透明置顶小窗（`?ghost=1`）来画它。
+   网页里的卡片会被窗口边界裁掉，所以一越过侧栏就换成这一张——窗口没有边框、
+   背景透明，卡片就是整个窗口，看起来还是在「拖着」，但能一直跟到屏幕任意角落。 */
+body.is-ghost,
+body.is-ghost #root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent !important;
+}
+
+body.is-ghost .drag-ghost.is-flying {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  padding: 0 12px;
+  border-radius: 12px;
+  transform: none;
+  transition: none;
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.24),
+    0 0 0 1.5px var(--system-blue);
+}
+
 /* 被按住的那一项在原位淡下去，眼睛知道「这张卡片被拿起来了」 */
 .nav-item.is-dragging {
   opacity: 0.45;

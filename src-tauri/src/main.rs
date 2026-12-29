@@ -264,38 +264,126 @@ fn place_at_pointer(
     let hs = host.inner_size().map_err(|e| e.to_string())?;
     let scale = if inner_w > 0.0 { hs.width as f64 / inner_w } else { 1.0 };
     // 指针压在窗口「左上角偏内一点」：看起来像捏着那张卡片放到这里
-    let mut x = hp.x as f64 + cx * scale - 18.0 * scale;
-    let mut y = hp.y as f64 + cy * scale - 14.0 * scale;
-    if let Ok(Some(mon)) = host.current_monitor() {
-        let mp = mon.position();
-        let ms = mon.size();
-        let min_x = mp.x as f64 + 8.0;
-        let max_x = (mp.x as f64 + ms.width as f64 - 240.0 * scale).max(min_x);
-        let min_y = mp.y as f64 + 8.0;
-        let max_y = (mp.y as f64 + ms.height as f64 - 120.0 * scale).max(min_y);
-        x = x.clamp(min_x, max_x);
-        y = y.clamp(min_y, max_y);
-    }
-    win.set_position(tauri::PhysicalPosition::new(
-        x.round() as i32,
-        y.round() as i32,
-    ))
-    .map_err(|e| e.to_string())
+    let x = hp.x as f64 + cx * scale - 18.0 * scale;
+    let y = hp.y as f64 + cy * scale - 14.0 * scale;
+    win.set_position(tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32))
+        .map_err(|e| e.to_string())?;
+    settle_on_screen(app, win);
+    Ok(())
 }
 
-/// 开独立窗口的统一实现：`at` 有值就顺带摆到指针落点。
+/// 独立窗口该摆在哪
+enum Place {
+    /// 宿主默认位置（居中交给系统）
+    Center,
+    /// 指针在宿主页面里的 CSS 坐标 + 页面 CSS 宽（换算物理像素用）
+    Pointer { cx: f64, cy: f64, inner_w: f64 },
+    /// 屏幕上的物理像素坐标（自由拖拽用：光标在哪松手，就在哪开）
+    Physical { x: f64, y: f64 },
+}
+
+/// 找与这块矩形**重叠最多**的显示器（不能只看中心点：窗口比显示器窄一点时，
+/// 中心点会跑到隔壁屏上，窗口就被甩到另一块屏的边缘去了）。
+fn best_monitor(
+    app: &tauri::AppHandle,
+    left: f64,
+    top: f64,
+    w: f64,
+    h: f64,
+) -> Option<tauri::Monitor> {
+    let mons = app.available_monitors().ok()?;
+    let mut best: Option<(f64, tauri::Monitor)> = None;
+    for m in mons {
+        let p = m.position();
+        let s = m.size();
+        let ix = (left + w).min((p.x + s.width as i32) as f64) - left.max(p.x as f64);
+        let iy = (top + h).min((p.y + s.height as i32) as f64) - top.max(p.y as f64);
+        let area = if ix > 0.0 && iy > 0.0 { ix * iy } else { 0.0 };
+        if area > 0.0 && best.as_ref().map(|(a, _)| area > *a).unwrap_or(true) {
+            best = Some((area, m));
+        }
+    }
+    best.map(|(_, m)| m)
+}
+
+/// 把 (x, y) 按「窗口大概这么大」先夹进它所在屏：窗口还没真正生成时只能估尺寸，
+/// 所以它只是为了让窗口别先在屏幕外闪一下，精确纠正交给下面的 settle_on_screen。
+fn pre_clamp(app: &tauri::AppHandle, x: f64, y: f64, w: f64, h: f64) -> (i32, i32) {
+    let Some(mon) = best_monitor(app, x, y, w, h) else {
+        return (x.round() as i32, y.round() as i32);
+    };
+    let mp = mon.position();
+    let ms = mon.size();
+    let min_x = mp.x as f64 + 8.0;
+    let min_y = mp.y as f64 + 8.0;
+    let max_x = (mp.x as f64 + ms.width as f64 - w - 8.0).max(min_x);
+    let max_y = (mp.y as f64 + ms.height as f64 - h - 8.0).max(min_y);
+    (
+        x.clamp(min_x, max_x).round() as i32,
+        y.clamp(min_y, max_y).round() as i32,
+    )
+}
+
+/// 摆完之后量一次**真实外框**，探出屏幕就拉回来。
+/// 为什么不照「预估尺寸」直接算：窗口还没显示时外框尺寸未必已是最终值（缩放、DPI 都还没落地），
+/// 拿它去夹会算错，于是窗口贴着屏幕边被切掉一截。先摆、再量、再挪一格，永远是准的。
+fn settle_on_screen(app: &tauri::AppHandle, win: &tauri::WebviewWindow) {
+    let (Ok(pos), Ok(size)) = (win.outer_position(), win.outer_size()) else {
+        return;
+    };
+    let left = pos.x as f64;
+    let top = pos.y as f64;
+    let w = size.width as f64;
+    let h = size.height as f64;
+    let Some(mon) = best_monitor(app, left, top, w, h) else {
+        return;
+    };
+    let mp = mon.position();
+    let ms = mon.size();
+    let min_x = mp.x as f64 + 8.0;
+    let min_y = mp.y as f64 + 8.0;
+    let max_x = (mp.x as f64 + ms.width as f64 - w - 8.0).max(min_x);
+    let max_y = (mp.y as f64 + ms.height as f64 - h - 8.0).max(min_y);
+    let nx = left.clamp(min_x, max_x);
+    let ny = top.clamp(min_y, max_y);
+    if (nx - left).abs() > 0.5 || (ny - top).abs() > 0.5 {
+        let _ = win.set_position(tauri::PhysicalPosition::new(
+            nx.round() as i32,
+            ny.round() as i32,
+        ));
+    }
+}
+
+/// 按物理像素摆窗口（自由拖拽的落点就是光标的物理坐标）。
+/// 先按「这扇窗大概多大」夹一次（用的是它自己的缩放比），再量真实外框纠正。
+fn place_at_physical(app: &tauri::AppHandle, win: &tauri::WebviewWindow, x: f64, y: f64) -> Result<(), String> {
+    let s = win.scale_factor().unwrap_or(1.0);
+    let (px, py) = pre_clamp(app, x, y, 1134.0 * s, 814.0 * s);
+    win.set_position(tauri::PhysicalPosition::new(px, py))
+        .map_err(|e| e.to_string())?;
+    settle_on_screen(app, win);
+    Ok(())
+}
+
+/// 开独立窗口的统一实现：`place` 决定摆在哪。
 fn tool_window_create(
     app: &tauri::AppHandle,
     tool: &str,
     title: &str,
-    at: Option<(f64, f64, f64)>,
+    place: Place,
 ) -> Result<String, String> {
     let label = tool_window_label(tool);
     if let Some(win) = app.get_webview_window(&label) {
         let _ = win.unminimize();
         let _ = win.show();
-        if let Some((cx, cy, iw)) = at {
-            let _ = place_at_pointer(app, &win, cx, cy, iw);
+        match place {
+            Place::Center => {}
+            Place::Pointer { cx, cy, inner_w } => {
+                let _ = place_at_pointer(app, &win, cx, cy, inner_w);
+            }
+            Place::Physical { x, y } => {
+                let _ = place_at_physical(app, &win, x, y);
+            }
         }
         let _ = win.set_focus();
         return Ok(label);
@@ -313,9 +401,17 @@ fn tool_window_create(
         .disable_drag_drop_handler()
         .build()
         .map_err(|e| format!("打开独立窗口失败：{e}"))?;
-    if let Some((cx, cy, iw)) = at {
-        if let Err(e) = place_at_pointer(app, &win, cx, cy, iw) {
-            eprintln!("独立窗口按落点定位失败，留在默认位置：{e}");
+    match place {
+        Place::Center => {}
+        Place::Pointer { cx, cy, inner_w } => {
+            if let Err(e) = place_at_pointer(app, &win, cx, cy, inner_w) {
+                eprintln!("独立窗口按落点定位失败，留在默认位置：{e}");
+            }
+        }
+        Place::Physical { x, y } => {
+            if let Err(e) = place_at_physical(app, &win, x, y) {
+                eprintln!("独立窗口按落点定位失败，留在默认位置：{e}");
+            }
         }
     }
     let _ = win.set_focus();
@@ -329,7 +425,7 @@ fn tool_window_create(
 /// 拖出宿主：给这个工具开一个独立窗口；已开着就只叫到前面，绝不开第二份。
 #[tauri::command(async)]
 fn tool_window_open(app: tauri::AppHandle, tool: String, title: String) -> Result<String, String> {
-    tool_window_create(&app, &tool, &title, None)
+    tool_window_create(&app, &tool, &title, Place::Center)
 }
 
 /// 同上，但把窗口开在「松手的地方」：x / y 是指针在宿主窗口里的 CSS 坐标，
@@ -343,7 +439,196 @@ fn tool_window_open_at(
     y: f64,
     inner_w: f64,
 ) -> Result<String, String> {
-    tool_window_create(&app, &tool, &title, Some((x, y, inner_w)))
+    tool_window_create(&app, &tool, &title, Place::Pointer { cx: x, cy: y, inner_w })
+}
+
+/* ---------------- 自由拖拽：跟着光标走的小卡片 + 松手就地开窗 ---------------- */
+
+/// 跟着光标飞的那张小卡片：一个 240×46 的透明、置顶、不抢焦点、点了能穿透的窗口。
+/// 它必须在宿主窗口之外也能显示——DOM 里的卡片会被窗口边界裁掉，所以只能另开一扇小窗。
+const GHOST_LABEL: &str = "drag-ghost";
+
+fn cursor_physical() -> Option<(i32, i32)> {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut p = POINT { x: 0, y: 0 };
+    if unsafe { GetCursorPos(&mut p) } != 0 {
+        Some((p.x, p.y))
+    } else {
+        None
+    }
+}
+
+/// 左键还按着吗（拖到窗口外面以后收不到 pointerup，只能问系统）
+fn lbutton_down() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 }
+}
+
+fn drag_ghost_window(
+    app: &tauri::AppHandle,
+    name: &str,
+    icon: &str,
+    visible: bool,
+) -> Result<tauri::WebviewWindow, String> {
+    if let Some(w) = app.get_webview_window(GHOST_LABEL) {
+        return Ok(w);
+    }
+    let url = format!(
+        "index.html?ghost=1&name={}&icon={}",
+        url_escape(name),
+        url_escape(icon)
+    );
+    tauri::WebviewWindowBuilder::new(app, GHOST_LABEL, tauri::WebviewUrl::App(url.into()))
+        .title("UrbanSafe · 拖动中")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .resizable(false)
+        .visible(visible)
+        .inner_size(240.0, 46.0)
+        .build()
+        .map_err(|e| format!("打开跟随卡片失败：{e}"))
+}
+
+/// 启动后（等主窗口安顿好）先把跟随卡片悄悄建好、藏起来。
+/// 这样第一次拖出去时卡片是**立刻**出现的——现建一扇 WebView2 小窗要三四百毫秒，
+/// 那点空白正好落在「手已经拖出侧栏」的瞬间，会被当成没反应。
+fn ghost_prewarm(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1600));
+        if app.get_webview_window(GHOST_LABEL).is_some() {
+            return;
+        }
+        match drag_ghost_window(&app, "工具", "▦", false) {
+            Ok(w) => {
+                let _ = w.set_ignore_cursor_events(true);
+                let _ = w.hide();
+            }
+            Err(e) => eprintln!("跟随卡片预热失败（不影响拖拽位置是否准确）：{e}"),
+        }
+    });
+}
+
+/// 自由拖拽：光标在哪儿都能拖，松手就地开窗。
+///   · 为什么要回 Rust：指针一离开宿主窗口，网页就再收不到 pointermove / pointerup，
+///     DOM 里的卡片也会被窗口边界裁掉——所以由宿主线程按系统光标位置搬一张小卡，
+///     松手位置直接取系统坐标（物理像素），按显示器 DPI 夹进工作区。
+///   · 松手在侧栏那一带 = 放回原处（不开窗、不改导航）。
+#[tauri::command(async)]
+fn tool_drag_start(
+    app: tauri::AppHandle,
+    tool: String,
+    title: String,
+    name: String,
+    icon: String,
+    sidebar_right: f64,
+    inner_w: f64,
+) -> Result<(), String> {
+    let host = app.get_webview_window("main").ok_or("主窗口不见了")?;
+    let hs = host.inner_size().map_err(|e| e.to_string())?;
+    let hc = host.inner_position().map_err(|e| e.to_string())?;
+    let scale = if inner_w > 0.0 { hs.width as f64 / inner_w } else { 1.0 };
+    let ghost = drag_ghost_window(&app, &name, &icon, false)?;
+    let _ = ghost.set_ignore_cursor_events(true);
+    // 卡片内容换成这次拖的工具（预热时用的是占位文案）
+    let payload = serde_json::json!({ "name": name, "icon": icon }).to_string();
+    let _ = ghost.eval(&format!("window.__ghostSet && window.__ghostSet({payload});"));
+    if let Some((x, y)) = cursor_physical() {
+        let _ = ghost.set_position(tauri::PhysicalPosition::new(
+            x - (18.0 * scale).round() as i32,
+            y - (14.0 * scale).round() as i32,
+        ));
+    }
+    let _ = ghost.show();
+    let scale_thread = scale;
+    let sidebar_px = sidebar_right * scale;
+    std::thread::spawn(move || {
+        // 拖动表现出问题时把 URBSAFE_DRAG_TRACE 置 1 起程序，就能在临时目录看到逐帧记录
+        let trace = std::env::var("URBSAFE_DRAG_TRACE").is_ok();
+        let trace_path = std::env::temp_dir().join("urbsafe-drag-trace.txt");
+        let mut log = String::new();
+        let mut n = 0u32;
+        let off_x = (18.0 * scale_thread).round() as i32;
+        let off_y = (14.0 * scale_thread).round() as i32;
+        // 先贴到光标上，避免卡片先在窗口里闪一下
+        if let Some((x, y)) = cursor_physical() {
+            let _ = ghost.set_position(tauri::PhysicalPosition::new(x - off_x, y - off_y));
+        }
+        if trace {
+            log.push_str(&format!(
+                "start scale={scale_thread} sidebar_px={sidebar_px} host={hc:?} hs={hs:?} shown={}\n",
+                ghost.is_visible().unwrap_or(false)
+            ));
+        }
+        let mut last = None;
+        loop {
+            let down = lbutton_down();
+            n += 1;
+            if trace && n <= 12 {
+                log.push_str(&format!("poll#{n} down={down} cursor={:?}\n", cursor_physical()));
+            }
+            if !down {
+                break;
+            }
+            if let Some((x, y)) = cursor_physical() {
+                if last != Some((x, y)) {
+                    last = Some((x, y));
+                    let _ = ghost.set_position(tauri::PhysicalPosition::new(x - off_x, y - off_y));
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(12));
+        }
+        let end = cursor_physical().unwrap_or((hc.x + 40, hc.y + 40));
+        if trace {
+            log.push_str(&format!("end polls={n} end={end:?}\n"));
+            let _ = std::fs::write(&trace_path, log);
+        }
+        // 卡片收回藏起来（不销毁：下次拖出去才能立刻出现）
+        let _ = ghost.hide();
+        // 松手在侧栏那一带 → 放回原处
+        let in_sidebar = end.0 >= hc.x
+            && end.0 <= hc.x + sidebar_px.round() as i32
+            && end.1 >= hc.y
+            && end.1 <= hc.y + hs.height as i32;
+        use tauri::Emitter;
+        if in_sidebar {
+            let _ = app.emit_to(
+                "main",
+                "tool-drag-done",
+                serde_json::json!({ "tool": tool.as_str(), "name": name.as_str(), "label": serde_json::Value::Null, "cancelled": true }),
+            );
+            return;
+        }
+        match tool_window_create(
+            &app,
+            &tool,
+            &title,
+            Place::Physical {
+                x: end.0 as f64 - 18.0 * scale_thread,
+                y: end.1 as f64 - 14.0 * scale_thread,
+            },
+        ) {
+            Ok(label) => {
+                let _ = app.emit_to(
+                    "main",
+                    "tool-drag-done",
+                    serde_json::json!({ "tool": tool.as_str(), "name": name.as_str(), "label": label, "cancelled": false }),
+                );
+            }
+            Err(e) => {
+                let _ = app.emit_to(
+                    "main",
+                    "tool-drag-done",
+                    serde_json::json!({ "tool": tool.as_str(), "name": name.as_str(), "label": serde_json::Value::Null, "error": e }),
+                );
+            }
+        }
+    });
+    Ok(())
 }
 
 /// 现在有哪些工具在独立窗口里（宿主启动时对齐一次，之后靠 tool-window-closed 事件）
@@ -1515,6 +1800,8 @@ fn main() {
                 db_path: path,
                 notice: Mutex::new(notice),
             });
+            // 自由拖拽的跟随卡片先悄悄建好藏起来：等用户真拖的时候它能立刻出现
+            ghost_prewarm(app.handle().clone());
             Ok(())
         })
         // 工具窗口的生死都从这里过一道：
@@ -1539,6 +1826,10 @@ fn main() {
                     if let Some(w) = app.get_webview_window(&l) {
                         let _ = w.close();
                     }
+                }
+                // 跟随卡片是小窗，主窗口没了它也别留着
+                if let Some(g) = app.get_webview_window("drag-ghost") {
+                    let _ = g.close();
                 }
                 return;
             }
@@ -1568,6 +1859,7 @@ fn main() {
             open_url,
             tool_window_open,
             tool_window_open_at,
+            tool_drag_start,
             tool_window_list,
             tool_window_close,
             app_version,

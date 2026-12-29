@@ -66,6 +66,10 @@ export default function App() {
   } | null>(null);
   /** 拖完那一下会跟着来一次 click：压住它，免得刚拖出去又把页面切回这一页 */
   const suppressClickRef = useRef(0);
+  /** 手势已经交棒给宿主（自由拖拽）：此后 DOM 的 move/up 一律不管，等宿主回话 */
+  const nativeDragRef = useRef(false);
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
   const sidebarRef = useRef<HTMLElement | null>(null);
 
   /* 这两个函数会作为 props 交给插件宿主，必须稳定：
@@ -154,8 +158,39 @@ export default function App() {
       .catch(() => undefined);
 
     let unlisten: (() => void) | undefined;
+    let unlistenDrag: (() => void) | undefined;
     void (async () => {
       const { listen } = await import('@tauri-apps/api/event');
+      // 自由拖拽的收尾：宿主按系统光标搬卡片、松手就地开窗，成败都从这条消息回来
+      const un2 = await listen<{
+        tool: string;
+        name?: string;
+        label: string | null;
+        cancelled?: boolean;
+        error?: string;
+      }>('tool-drag-done', (ev) => {
+        if (!alive) return;
+        const p = ev.payload;
+        nativeDragRef.current = false;
+        dragRef.current = null;
+        setDrag(null);
+        suppressClickRef.current = Date.now() + 500;
+        // 松手在侧栏那一带 = 放回原处，什么都不变
+        if (p.cancelled) return;
+        if (p.error) {
+          setDetachNote(`拖出失败：${p.error}`);
+          return;
+        }
+        if (!p.label) return;
+        const label = p.label;
+        setDetached((prev) => ({ ...prev, [p.tool]: label }));
+        if (p.tool === activeIdRef.current) openTool('overview');
+        setDetachNote(
+          `「${p.name ?? '这个工具'}」已经在独立窗口里打开了：拖标题栏可以挪位置，关掉那个窗口它会回到这里。`,
+        );
+      });
+      if (alive) unlistenDrag = un2;
+      else un2();
       const un = await listen<string>('tool-window-closed', (ev) => {
         if (!alive) return;
         const label = ev.payload;
@@ -178,6 +213,7 @@ export default function App() {
     return () => {
       alive = false;
       unlisten?.();
+      unlistenDrag?.();
     };
   }, []);
 
@@ -207,6 +243,7 @@ export default function App() {
 
   /** 松手落地：小卡片先「化掉」160ms，窗口同时在落点长出来——手势和结果对得上 */
   const dropHere = (t: ToolManifest, x: number, y: number) => {
+    if (nativeDragRef.current) return;
     dragRef.current = null;
     suppressClickRef.current = Date.now() + 500;
     const px = Math.min(Math.max(x, 8), window.innerWidth - 40);
@@ -214,6 +251,30 @@ export default function App() {
     setDrag({ id: t.id, name: t.name, icon: t.icon, x: px, y: py, armed: true, landing: true });
     window.setTimeout(() => setDrag((cur) => (cur && cur.landing ? null : cur)), 170);
     void detachTool(t, { x: px, y: py });
+  };
+
+  /** 一越过侧栏就把手势交棒给宿主做「自由拖拽」：
+   *  · 网页一旦把指针拖出窗口边界就收不到 move / up，DOM 卡片也会被窗口裁掉，
+   *    所以卡片改由宿主按系统光标搬（能飞出宿主、能跨屏），松手就地开窗；
+   *  · 交棒成功后撤掉 DOM 那张卡，避免两张卡叠在一起；
+   *  · 旧版本 exe 没有这条命令 → 退回原来的「窗内落点」，手势不至于失灵。 */
+  const handOverDrag = (t: ToolManifest, sidebarRight: number) => {
+    nativeDragRef.current = true;
+    setDrag(null);
+    api
+      .toolDragStart({
+        tool: t.id,
+        title: `UrbanSafe · ${t.name}`,
+        name: t.name,
+        icon: t.icon,
+        sidebarRight,
+        innerW: window.innerWidth,
+      })
+      .catch(() => {
+        nativeDragRef.current = false;
+        const d = dragRef.current;
+        dropHere(t, d ? d.x : window.innerWidth - 240, d ? d.y : window.innerHeight - 160);
+      });
   };
 
   /** 工具内切换工程后刷新外壳（工程编号、总览数据都跟着变） */
@@ -412,6 +473,7 @@ export default function App() {
                       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                     }}
                     onPointerMove={(e) => {
+                      if (nativeDragRef.current) return;
                       const d = dragRef.current;
                       if (!d || d.id !== t.id) return;
                       const inside =
@@ -424,23 +486,26 @@ export default function App() {
                         d.y = e.clientY;
                       }
                       if (!d.armed && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
-                      // 越过侧栏外沿才算「要成窗」：侧栏里横向拖不会误触发
+                      // 越过侧栏外沿才算「要成窗」：侧栏里横向拖不会误触发。
+                      // 过了这条线就把手势交给宿主——卡片从此能飞出窗口、跨到别的屏上。
                       const edge = sidebarRef.current?.getBoundingClientRect().right ?? 208;
-                      d.armed = e.clientX > edge + 10;
+                      if (e.clientX > edge + 10) {
+                        d.armed = true;
+                        handOverDrag(t, edge + 10);
+                        return;
+                      }
                       setDrag({
                         id: t.id,
                         name: t.name,
                         icon: t.icon,
                         x: d.x,
                         y: d.y,
-                        armed: d.armed,
+                        armed: false,
                         landing: false,
                       });
-                      // 指针已经跑出宿主窗口：就在窗内最后的位置落下去
-                      //（捕获期间 WebView 收到的坐标会跑到窗口外，再往右边就收不到 pointerup 了）
-                      if (d.armed && e.clientX > window.innerWidth - 2) dropHere(t, d.x, d.y);
                     }}
                     onPointerUp={(e) => {
+                      if (nativeDragRef.current) return; // 宿主管完会回一条 tool-drag-done
                       const d = dragRef.current;
                       dragRef.current = null;
                       if (!d || d.id !== t.id) {
@@ -457,6 +522,7 @@ export default function App() {
                       dropHere(t, inside ? e.clientX : d.x, inside ? e.clientY : d.y);
                     }}
                     onPointerCancel={() => {
+                      if (nativeDragRef.current) return;
                       const d = dragRef.current;
                       dragRef.current = null;
                       if (d?.armed) dropHere(t, d.x, d.y);

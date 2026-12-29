@@ -212,6 +212,20 @@ export const api = {
   toolWindowList: (): Promise<ToolWindowRef[]> =>
     isTauri() ? invokeCore<ToolWindowRef[]>('tool_window_list') : Promise.resolve([]),
 
+  /* 自由拖拽：一越过侧栏就把手势交棒给宿主（网页拿不到窗口外的指针位置，
+     也画不出窗口外的卡片），宿主按系统光标搬一张小卡，松手就地开窗。 */
+  toolDragStart: (input: {
+    tool: string;
+    title: string;
+    name: string;
+    icon: string;
+    sidebarRight: number;
+    innerW: number;
+  }): Promise<void> =>
+    isTauri()
+      ? invokeCore<void>('tool_drag_start', input)
+      : Promise.reject(new Error('浏览器预览没有独立窗口，请在桌面端操作')),
+
   toolWindowClose: (tool: string): Promise<void> =>
     isTauri() ? invokeCore<void>('tool_window_close', { tool }) : Promise.resolve(),
 
