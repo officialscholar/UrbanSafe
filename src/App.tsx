@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { api, isTauri } from '@/core/api';
 import type { Bootstrap, ToolManifest } from '@/core/types';
 import { toolComponents } from '@/tools/registry';
@@ -45,9 +46,24 @@ export default function App() {
   detachedRef.current = detached;
   /** 拖出 / 收回时的一句说明，别让页面「莫名其妙少了一个工具」 */
   const [detachNote, setDetachNote] = useState<string | null>(null);
-  /** 正在把导航项往外拖：跟手的小标签，松手前给人看它在干什么 */
-  const [ghost, setGhost] = useState<{ x: number; y: number; name: string } | null>(null);
-  const dragRef = useRef<{ id: string; name: string; x: number; y: number } | null>(null);
+  /** 正在把导航项往外拖：跟手的小卡片 + 落点提示；landing = 刚松手、正在化掉 */
+  const [drag, setDrag] = useState<{
+    id: string;
+    name: string;
+    icon: string;
+    x: number;
+    y: number;
+    armed: boolean;
+    landing: boolean;
+  } | null>(null);
+  const dragRef = useRef<{
+    id: string;
+    sx: number;
+    sy: number;
+    x: number;
+    y: number;
+    armed: boolean;
+  } | null>(null);
   /** 拖完那一下会跟着来一次 click：压住它，免得刚拖出去又把页面切回这一页 */
   const suppressClickRef = useRef(0);
   const sidebarRef = useRef<HTMLElement | null>(null);
@@ -165,10 +181,20 @@ export default function App() {
     };
   }, []);
 
-  /** 把一个工具搬进独立窗口：宿主同时让位到总览，免得两处同时编辑同一页 */
-  const detachTool = async (t: ToolManifest) => {
+  /** 把一个工具搬进独立窗口：宿主同时让位到总览，免得两处同时编辑同一页。
+   *  给了落点（导航里松手的地方）就让窗口开在那儿——「拖到哪，就停在哪」。 */
+  const detachTool = async (t: ToolManifest, at?: { x: number; y: number }) => {
+    const title = `UrbanSafe · ${t.name}`;
     try {
-      const label = await api.toolWindowOpen(t.id, `UrbanSafe · ${t.name}`);
+      let label: string;
+      if (at) {
+        // 旧版本 exe 没有「按落点开窗」这条命令：退回默认位置的普通开窗，别让手势失灵
+        label = await api
+          .toolWindowOpenAt(t.id, title, at.x, at.y, window.innerWidth)
+          .catch(() => api.toolWindowOpen(t.id, title));
+      } else {
+        label = await api.toolWindowOpen(t.id, title);
+      }
       setDetached((prev) => ({ ...prev, [t.id]: label }));
       if (t.id === activeId) openTool('overview');
       setDetachNote(
@@ -177,6 +203,17 @@ export default function App() {
     } catch (e) {
       setDetachNote(`拖出失败：${e instanceof Error ? e.message : String(e)}`);
     }
+  };
+
+  /** 松手落地：小卡片先「化掉」160ms，窗口同时在落点长出来——手势和结果对得上 */
+  const dropHere = (t: ToolManifest, x: number, y: number) => {
+    dragRef.current = null;
+    suppressClickRef.current = Date.now() + 500;
+    const px = Math.min(Math.max(x, 8), window.innerWidth - 40);
+    const py = Math.min(Math.max(y, 8), window.innerHeight - 40);
+    setDrag({ id: t.id, name: t.name, icon: t.icon, x: px, y: py, armed: true, landing: true });
+    window.setTimeout(() => setDrag((cur) => (cur && cur.landing ? null : cur)), 170);
+    void detachTool(t, { x: px, y: py });
   };
 
   /** 工具内切换工程后刷新外壳（工程编号、总览数据都跟着变） */
@@ -319,7 +356,7 @@ export default function App() {
   }, [activeId, boot]);
 
   return (
-    <div className="shell">
+    <div className={`shell${drag && !drag.landing ? ' is-dragging-tool' : ''}`}>
       <TitleBar title={active ? `UrbanSafe · ${active.name}` : 'UrbanSafe'} />
       <div className="app">
         <aside className="sidebar" ref={sidebarRef}>
@@ -359,35 +396,71 @@ export default function App() {
                     }}
                     className={`nav-item${t.id === activeId ? ' is-active' : ''}${
                       detached[t.id] ? ' is-detached' : ''
-                    }`}
-                    /* 按住往外拖 = 把这个工具搬进独立窗口；已经搬出去的，点一下只是叫到前面 */
+                    }${drag?.id === t.id ? ' is-dragging' : ''}`}
+                    /* 按住往外拖 = 把这个工具搬进独立窗口；拖到哪松手，窗口就开在哪。
+                       已搬出去的，点一下只是叫到前面 */
                     onPointerDown={(e) => {
                       if (!isTauri() || t.status !== 'ready' || e.button !== 0) return;
-                      dragRef.current = { id: t.id, name: t.name, x: e.clientX, y: e.clientY };
+                      dragRef.current = {
+                        id: t.id,
+                        sx: e.clientX,
+                        sy: e.clientY,
+                        x: e.clientX,
+                        y: e.clientY,
+                        armed: false,
+                      };
                       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                     }}
                     onPointerMove={(e) => {
                       const d = dragRef.current;
                       if (!d || d.id !== t.id) return;
-                      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
-                      setGhost({ x: e.clientX, y: e.clientY, name: d.name });
-                      // 越过侧栏外沿就算拖出去了：当场开窗，不等松手
-                      // （松手的那一刻指针可能已经在窗口外面，那种 pointerup 收不到）
-                      const edge = sidebarRef.current?.getBoundingClientRect().right ?? 208;
-                      if (e.clientX > edge + 16) {
-                        dragRef.current = null;
-                        setGhost(null);
-                        suppressClickRef.current = Date.now() + 400;
-                        void detachTool(t);
+                      const inside =
+                        e.clientX > 0 &&
+                        e.clientY > 0 &&
+                        e.clientX < window.innerWidth &&
+                        e.clientY < window.innerHeight;
+                      if (inside) {
+                        d.x = e.clientX;
+                        d.y = e.clientY;
                       }
+                      if (!d.armed && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
+                      // 越过侧栏外沿才算「要成窗」：侧栏里横向拖不会误触发
+                      const edge = sidebarRef.current?.getBoundingClientRect().right ?? 208;
+                      d.armed = e.clientX > edge + 10;
+                      setDrag({
+                        id: t.id,
+                        name: t.name,
+                        icon: t.icon,
+                        x: d.x,
+                        y: d.y,
+                        armed: d.armed,
+                        landing: false,
+                      });
+                      // 指针已经跑出宿主窗口：就在窗内最后的位置落下去
+                      //（捕获期间 WebView 收到的坐标会跑到窗口外，再往右边就收不到 pointerup 了）
+                      if (d.armed && e.clientX > window.innerWidth - 2) dropHere(t, d.x, d.y);
                     }}
-                    onPointerUp={() => {
+                    onPointerUp={(e) => {
+                      const d = dragRef.current;
                       dragRef.current = null;
-                      setGhost(null);
+                      if (!d || d.id !== t.id) {
+                        setDrag(null);
+                        return;
+                      }
+                      if (!d.armed) {
+                        // 没拖出侧栏：当普通点击，交给 onClick 切页
+                        setDrag(null);
+                        return;
+                      }
+                      const inside =
+                        e.clientX > 0 && e.clientY > 0 && e.clientX < window.innerWidth;
+                      dropHere(t, inside ? e.clientX : d.x, inside ? e.clientY : d.y);
                     }}
                     onPointerCancel={() => {
+                      const d = dragRef.current;
                       dragRef.current = null;
-                      setGhost(null);
+                      if (d?.armed) dropHere(t, d.x, d.y);
+                      else setDrag(null);
                     }}
                     onClick={() => {
                       if (Date.now() < suppressClickRef.current) return;
@@ -538,17 +611,29 @@ export default function App() {
           </div>
         </main>
       </div>
-      {/* 拖出独立窗口时跟手的小标签：让「按住往左拖」这个手势自己说明白 */}
-      {ghost ? (
+      {/* 拖出独立窗口时跟手的小卡片：按住哪张、拖到哪、松手落在哪，手势自己说明白 */}
+      {drag ? (
         <div
-          className="drag-ghost"
-          style={{ left: ghost.x + 14, top: ghost.y + 16 }}
+          className={`drag-ghost${drag.armed ? ' is-armed' : ''}${
+            drag.landing ? ' is-landing' : ''
+          }`}
+          style={
+            {
+              '--gx': `${drag.x - 18}px`,
+              '--gy': `${drag.y - 16}px`,
+            } as CSSProperties
+          }
           aria-hidden="true"
         >
-          <span className="drag-ghost-name">{ghost.name}</span>
-          <span className="drag-ghost-hint">拖出侧栏 · 独立窗口</span>
+          <span className="drag-ghost-icon">{drag.icon}</span>
+          <span className="drag-ghost-name">{drag.name}</span>
+          <span className="drag-ghost-hint">
+            {drag.armed ? '松手 · 在这里成窗' : '拖出侧栏'}
+          </span>
         </div>
       ) : null}
+      {/* 落点提示：工作区整片亮出来，说明「松手就放在这一带」 */}
+      {drag?.armed && !drag.landing ? <div className="drop-zone" aria-hidden="true" /> : null}
     </div>
   );
 }

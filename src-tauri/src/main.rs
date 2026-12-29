@@ -249,21 +249,62 @@ fn url_escape(s: &str) -> String {
     out
 }
 
-/// 拖出宿主：给这个工具开一个独立窗口；已开着就只叫到前面，绝不开第二份。
-#[tauri::command(async)]
-fn tool_window_open(app: tauri::AppHandle, tool: String, title: String) -> Result<String, String> {
-    let label = tool_window_label(&tool);
+/// 把独立窗口摆到指针落点上：落点用**指针在宿主窗口里的 CSS 坐标**，
+/// 再用「宿主窗口物理内宽 / 页面 CSS 宽」换算成物理像素——
+/// DPI 缩放、最大化、多显示器都不用手工参与计算，和 Windows 自己的坐标空间一致。
+fn place_at_pointer(
+    app: &tauri::AppHandle,
+    win: &tauri::WebviewWindow,
+    cx: f64,
+    cy: f64,
+    inner_w: f64,
+) -> Result<(), String> {
+    let host = app.get_webview_window("main").ok_or("主窗口不见了")?;
+    let hp = host.outer_position().map_err(|e| e.to_string())?;
+    let hs = host.inner_size().map_err(|e| e.to_string())?;
+    let scale = if inner_w > 0.0 { hs.width as f64 / inner_w } else { 1.0 };
+    // 指针压在窗口「左上角偏内一点」：看起来像捏着那张卡片放到这里
+    let mut x = hp.x as f64 + cx * scale - 18.0 * scale;
+    let mut y = hp.y as f64 + cy * scale - 14.0 * scale;
+    if let Ok(Some(mon)) = host.current_monitor() {
+        let mp = mon.position();
+        let ms = mon.size();
+        let min_x = mp.x as f64 + 8.0;
+        let max_x = (mp.x as f64 + ms.width as f64 - 240.0 * scale).max(min_x);
+        let min_y = mp.y as f64 + 8.0;
+        let max_y = (mp.y as f64 + ms.height as f64 - 120.0 * scale).max(min_y);
+        x = x.clamp(min_x, max_x);
+        y = y.clamp(min_y, max_y);
+    }
+    win.set_position(tauri::PhysicalPosition::new(
+        x.round() as i32,
+        y.round() as i32,
+    ))
+    .map_err(|e| e.to_string())
+}
+
+/// 开独立窗口的统一实现：`at` 有值就顺带摆到指针落点。
+fn tool_window_create(
+    app: &tauri::AppHandle,
+    tool: &str,
+    title: &str,
+    at: Option<(f64, f64, f64)>,
+) -> Result<String, String> {
+    let label = tool_window_label(tool);
     if let Some(win) = app.get_webview_window(&label) {
         let _ = win.unminimize();
         let _ = win.show();
+        if let Some((cx, cy, iw)) = at {
+            let _ = place_at_pointer(app, &win, cx, cy, iw);
+        }
         let _ = win.set_focus();
         return Ok(label);
     }
     // 同一个前端 bundle，只多一个 `?detach=<工具 id>`：独立窗口里只画这一个工具，
     // 数据、插件、导出全部走同一套底座命令，功能不打折。
-    let url = format!("index.html?detach={}", url_escape(&tool));
-    let win = tauri::WebviewWindowBuilder::new(&app, label.clone(), tauri::WebviewUrl::App(url.into()))
-        .title(&title)
+    let url = format!("index.html?detach={}", url_escape(tool));
+    let win = tauri::WebviewWindowBuilder::new(app, label.clone(), tauri::WebviewUrl::App(url.into()))
+        .title(title)
         // 与主窗口同一套壳：无系统边框，交通灯由界面自己画（见 capabilities\tool-windows.json）
         .decorations(false)
         .shadow(true)
@@ -272,12 +313,37 @@ fn tool_window_open(app: tauri::AppHandle, tool: String, title: String) -> Resul
         .disable_drag_drop_handler()
         .build()
         .map_err(|e| format!("打开独立窗口失败：{e}"))?;
+    if let Some((cx, cy, iw)) = at {
+        if let Err(e) = place_at_pointer(app, &win, cx, cy, iw) {
+            eprintln!("独立窗口按落点定位失败，留在默认位置：{e}");
+        }
+    }
     let _ = win.set_focus();
     if let Ok(mut list) = TOOL_WINDOWS.lock() {
         list.retain(|(l, _)| l != &label);
-        list.push((label.clone(), tool));
+        list.push((label.clone(), tool.to_string()));
     }
     Ok(label)
+}
+
+/// 拖出宿主：给这个工具开一个独立窗口；已开着就只叫到前面，绝不开第二份。
+#[tauri::command(async)]
+fn tool_window_open(app: tauri::AppHandle, tool: String, title: String) -> Result<String, String> {
+    tool_window_create(&app, &tool, &title, None)
+}
+
+/// 同上，但把窗口开在「松手的地方」：x / y 是指针在宿主窗口里的 CSS 坐标，
+/// inner_w 是宿主窗口的页面 CSS 宽度（换算物理像素用）。
+#[tauri::command(async)]
+fn tool_window_open_at(
+    app: tauri::AppHandle,
+    tool: String,
+    title: String,
+    x: f64,
+    y: f64,
+    inner_w: f64,
+) -> Result<String, String> {
+    tool_window_create(&app, &tool, &title, Some((x, y, inner_w)))
 }
 
 /// 现在有哪些工具在独立窗口里（宿主启动时对齐一次，之后靠 tool-window-closed 事件）
@@ -1501,6 +1567,7 @@ fn main() {
             reveal_file,
             open_url,
             tool_window_open,
+            tool_window_open_at,
             tool_window_list,
             tool_window_close,
             app_version,

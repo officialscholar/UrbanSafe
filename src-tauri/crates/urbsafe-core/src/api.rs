@@ -67,6 +67,7 @@ pub const COMMANDS: &[CmdSpec] = &[
     spec!("reveal_file", false, "path", "资源管理器定位文件（仅界面）"),
     spec!("open_url", false, "url", "用系统浏览器打开 http/https 链接（仅界面）"),
     spec!("tool_window_open", false, "tool, title", "把工具拖出宿主：开一个独立窗口（已开着就只叫到前面）"),
+    spec!("tool_window_open_at", false, "tool, title, x, y, inner_w", "同上，并把窗口开在指针落点（x/y 为宿主页面 CSS 坐标，仅界面）"),
     spec!("tool_window_list", false, "", "哪些工具正在独立窗口里（仅界面，CLI 恒为空）"),
     spec!("tool_window_close", false, "tool", "收回独立窗口，工具回到宿主导航（仅界面）"),
     spec!("app_version", false, "", "当前程序版本（编译期写入）"),
@@ -856,7 +857,7 @@ pub fn dispatch(ctx: &Ctx<'_>, name: &str, args: &Value) -> Result<Value, String
         /* 工具独立窗口：窗口是界面独有的东西，CLI 里没有窗口可言。
            真正的窗口创建在 main.rs 的三个同名单壳里（要 AppHandle），
            这里只负责让命令表与 CLI 不漏项：调用时明确说清楚做不到。 */
-        "tool_window_open" | "tool_window_close" => {
+        "tool_window_open" | "tool_window_open_at" | "tool_window_close" => {
             Err("工具独立窗口只在界面里用：命令行没有窗口可以开关".into())
         }
         "tool_window_list" => Ok(serde_json::json!([])),

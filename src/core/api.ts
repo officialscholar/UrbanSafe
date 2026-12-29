@@ -197,6 +197,18 @@ export const api = {
       ? invokeCore<string>('tool_window_open', { tool, title })
       : Promise.reject(new Error('浏览器预览没有独立窗口，请在桌面端操作')),
 
+  /** 同上，并把窗口开在「松手的地方」：x / y 是宿主页面里的 CSS 坐标，innerW 是页面 CSS 宽度 */
+  toolWindowOpenAt: (
+    tool: string,
+    title: string,
+    x: number,
+    y: number,
+    innerW: number,
+  ): Promise<string> =>
+    isTauri()
+      ? invokeCore<string>('tool_window_open_at', { tool, title, x, y, innerW })
+      : Promise.reject(new Error('浏览器预览没有独立窗口，请在桌面端操作')),
+
   toolWindowList: (): Promise<ToolWindowRef[]> =>
     isTauri() ? invokeCore<ToolWindowRef[]>('tool_window_list') : Promise.resolve([]),
 
