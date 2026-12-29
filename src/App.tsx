@@ -476,6 +476,7 @@ export default function App() {
                       if (nativeDragRef.current) return;
                       const d = dragRef.current;
                       if (!d || d.id !== t.id) return;
+                      if (!d.armed && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
                       const inside =
                         e.clientX > 0 &&
                         e.clientY > 0 &&
@@ -485,11 +486,11 @@ export default function App() {
                         d.x = e.clientX;
                         d.y = e.clientY;
                       }
-                      if (!d.armed && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
-                      // 越过侧栏外沿才算「要成窗」：侧栏里横向拖不会误触发。
-                      // 过了这条线就把手势交给宿主——卡片从此能飞出窗口、跨到别的屏上。
+                      // 两条路都算「要把工具搬出去」：往右越过侧栏外沿，或者从**任何一边**
+                      // 出了窗口（左 / 上 / 下 / 右）——侧栏在左边，从左边拖出去同样是这个手势。
+                      // 过线就把手势交给宿主，卡片从此能飞出窗口、跨到别的屏上。
                       const edge = sidebarRef.current?.getBoundingClientRect().right ?? 208;
-                      if (e.clientX > edge + 10) {
+                      if (e.clientX > edge + 10 || !inside) {
                         d.armed = true;
                         handOverDrag(t, edge + 10);
                         return;
@@ -512,13 +513,23 @@ export default function App() {
                         setDrag(null);
                         return;
                       }
+                      const inside =
+                        e.clientX > 0 &&
+                        e.clientY > 0 &&
+                        e.clientX < window.innerWidth &&
+                        e.clientY < window.innerHeight;
                       if (!d.armed) {
+                        // 一甩就出了窗口、没赶上 move 里的交棒：这会儿也算「想搬出去」，
+                        // 交给宿主按松手那一刻的系统光标开窗（否则会被当成点了一下）
+                        if (!inside) {
+                          const edge = sidebarRef.current?.getBoundingClientRect().right ?? 208;
+                          handOverDrag(t, edge + 10);
+                          return;
+                        }
                         // 没拖出侧栏：当普通点击，交给 onClick 切页
                         setDrag(null);
                         return;
                       }
-                      const inside =
-                        e.clientX > 0 && e.clientY > 0 && e.clientX < window.innerWidth;
                       dropHere(t, inside ? e.clientX : d.x, inside ? e.clientY : d.y);
                     }}
                     onPointerCancel={() => {
@@ -544,7 +555,7 @@ export default function App() {
                     title={
                       detached[t.id]
                         ? `${t.name}：已在独立窗口里，点击叫到前面`
-                        : `${t.name}：按住往右拖出侧栏，可以拖成独立窗口`
+                        : `${t.name}：按住拖出窗口（左右都行），可以拖成独立窗口`
                     }
                     aria-current={t.id === activeId ? 'page' : undefined}
                   >

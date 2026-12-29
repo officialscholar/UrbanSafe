@@ -374,8 +374,8 @@ fn tool_window_create(
 ) -> Result<String, String> {
     let label = tool_window_label(tool);
     if let Some(win) = app.get_webview_window(&label) {
-        let _ = win.unminimize();
-        let _ = win.show();
+        // 先把位置摆好、再让它出现：已开着的窗口若是「先在原处 show 一下再挪走」，
+        // 屏幕上就会闪过一个旧位置。
         match place {
             Place::Center => {}
             Place::Pointer { cx, cy, inner_w } => {
@@ -385,6 +385,8 @@ fn tool_window_create(
                 let _ = place_at_physical(app, &win, x, y);
             }
         }
+        let _ = win.unminimize();
+        let _ = win.show();
         let _ = win.set_focus();
         return Ok(label);
     }
@@ -399,6 +401,9 @@ fn tool_window_create(
         .inner_size(1120.0, 800.0)
         .min_inner_size(760.0, 520.0)
         .disable_drag_drop_handler()
+        // **先建好、藏起来**：窗口默认位置由系统给，若先可见再摆位，
+        // 屏幕上会先在宿主旁边闪一下，然后才跳到落点。
+        .visible(false)
         .build()
         .map_err(|e| format!("打开独立窗口失败：{e}"))?;
     match place {
@@ -414,6 +419,7 @@ fn tool_window_create(
             }
         }
     }
+    let _ = win.show();
     let _ = win.set_focus();
     if let Ok(mut list) = TOOL_WINDOWS.lock() {
         list.retain(|(l, _)| l != &label);
@@ -463,6 +469,64 @@ fn cursor_physical() -> Option<(i32, i32)> {
 fn lbutton_down() -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 }
+}
+
+/// 拖动开始时取一次窗口句柄，之后每帧直接用 SetWindowPos 搬。
+fn window_handle(win: &tauri::WebviewWindow) -> Option<isize> {
+    win.hwnd().ok().map(|h| h.0 as isize)
+}
+
+/// **直接**把窗口搬到 (x, y)，绕开事件循环。
+/// 跟随卡片 8ms 一帧，若每帧都排进主线程消息队列等它转一圈，手上就会觉得「黏、拖尾」；
+/// 而 SetWindowPos 是就地生效的。尺寸不动、层级不动、不抢焦点。
+fn move_window_now(hwnd: isize, x: i32, y: i32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, SWP_NOACTIVATE, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER,
+    };
+    unsafe {
+        SetWindowPos(
+            hwnd as *mut core::ffi::c_void,
+            std::ptr::null_mut(),
+            x,
+            y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
+        );
+    }
+}
+
+/// 拖动期间把系统计时精度提到 1ms：Windows 默认 ~15.6ms 的计时粒度会把 `sleep(8)`
+/// 变成 15~16ms 一跳，拖起来就是一格一格地往前挪。
+struct TimerPrecision;
+
+impl TimerPrecision {
+    fn begin() -> Self {
+        use windows_sys::Win32::Media::timeBeginPeriod;
+        unsafe {
+            timeBeginPeriod(1);
+        }
+        TimerPrecision
+    }
+}
+
+impl Drop for TimerPrecision {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Media::timeEndPeriod;
+        unsafe {
+            timeEndPeriod(1);
+        }
+    }
+}
+
+/// 把跟随卡片挪到 (x, y)：有句柄就走 SetWindowPos，没有（理论上不会）才退回 Tauri 的 set_position。
+fn ghost_place(gh: Option<isize>, win: &tauri::WebviewWindow, x: i32, y: i32) {
+    match gh {
+        Some(h) => move_window_now(h, x, y),
+        None => {
+            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+    }
 }
 
 fn drag_ghost_window(
@@ -537,11 +601,9 @@ fn tool_drag_start(
     // 卡片内容换成这次拖的工具（预热时用的是占位文案）
     let payload = serde_json::json!({ "name": name, "icon": icon }).to_string();
     let _ = ghost.eval(&format!("window.__ghostSet && window.__ghostSet({payload});"));
+    let gh = window_handle(&ghost);
     if let Some((x, y)) = cursor_physical() {
-        let _ = ghost.set_position(tauri::PhysicalPosition::new(
-            x - (18.0 * scale).round() as i32,
-            y - (14.0 * scale).round() as i32,
-        ));
+        ghost_place(gh, &ghost, x - (18.0 * scale).round() as i32, y - (14.0 * scale).round() as i32);
     }
     let _ = ghost.show();
     let scale_thread = scale;
@@ -554,13 +616,14 @@ fn tool_drag_start(
         let mut n = 0u32;
         let off_x = (18.0 * scale_thread).round() as i32;
         let off_y = (14.0 * scale_thread).round() as i32;
+        let _precise = TimerPrecision::begin();
         // 先贴到光标上，避免卡片先在窗口里闪一下
         if let Some((x, y)) = cursor_physical() {
-            let _ = ghost.set_position(tauri::PhysicalPosition::new(x - off_x, y - off_y));
+            ghost_place(gh, &ghost, x - off_x, y - off_y);
         }
         if trace {
             log.push_str(&format!(
-                "start scale={scale_thread} sidebar_px={sidebar_px} host={hc:?} hs={hs:?} shown={}\n",
+                "start scale={scale_thread} sidebar_px={sidebar_px} host={hc:?} hs={hs:?} shown={} hwnd={gh:?}\n",
                 ghost.is_visible().unwrap_or(false)
             ));
         }
@@ -577,10 +640,10 @@ fn tool_drag_start(
             if let Some((x, y)) = cursor_physical() {
                 if last != Some((x, y)) {
                     last = Some((x, y));
-                    let _ = ghost.set_position(tauri::PhysicalPosition::new(x - off_x, y - off_y));
+                    ghost_place(gh, &ghost, x - off_x, y - off_y);
                 }
             }
-            std::thread::sleep(std::time::Duration::from_millis(12));
+            std::thread::sleep(std::time::Duration::from_millis(8));
         }
         let end = cursor_physical().unwrap_or((hc.x + 40, hc.y + 40));
         if trace {
