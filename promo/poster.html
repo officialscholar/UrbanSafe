@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>UrbanSafe · 推广海报</title>
+    <style>
+      :root {
+        --ink: #f5f5f7;
+        --ink-dim: rgba(245, 245, 247, 0.66);
+        --ink-faint: rgba(245, 245, 247, 0.4);
+        --blue: #0a84ff;
+        --green: #34c759;
+        --purple: #bf5af2;
+        --card: #ffffff;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        background: #05070c;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei',
+          'PingFang SC', sans-serif;
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .poster {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        display: none;
+        flex-direction: column;
+        padding: 148px 64px 196px;
+        justify-content: flex-start;
+        background:
+          radial-gradient(120% 70% at 8% -6%, rgba(10, 132, 255, 0.34) 0%, transparent 58%),
+          radial-gradient(90% 55% at 96% 8%, rgba(191, 90, 242, 0.22) 0%, transparent 62%),
+          radial-gradient(110% 60% at 48% 106%, rgba(52, 199, 89, 0.18) 0%, transparent 60%),
+          linear-gradient(180deg, #060a12 0%, #080d17 46%, #05080f 100%);
+      }
+
+      .poster.on {
+        display: flex;
+      }
+
+      .poster::after {
+        content: attr(data-page);
+        position: absolute;
+        left: 64px;
+        bottom: 74px;
+        font-size: 21px;
+        letter-spacing: 0.22em;
+        color: rgba(245, 245, 247, 0.3);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* 细网格，弱化但给画面层次 */
+      .poster::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+        background-size: 96px 96px;
+        mask-image: radial-gradient(75% 60% at 50% 30%, #000 20%, transparent 100%);
+        -webkit-mask-image: radial-gradient(75% 60% at 50% 30%, #000 20%, transparent 100%);
+        pointer-events: none;
+      }
+
+      .top {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 76px;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .brand img {
+        width: 62px;
+        height: 62px;
+        border-radius: 16px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+
+      .brand b {
+        display: block;
+        font-size: 34px;
+        letter-spacing: -0.01em;
+      }
+
+      .brand small {
+        display: block;
+        margin-top: 2px;
+        font-size: 20px;
+        color: var(--ink-faint);
+        letter-spacing: 0.02em;
+      }
+
+      .pill {
+        padding: 12px 24px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.06);
+        font-size: 22px;
+        color: rgba(245, 245, 247, 0.8);
+        white-space: nowrap;
+      }
+
+      .eyebrow {
+        position: relative;
+        align-self: flex-start;
+        display: inline-block;
+        padding: 10px 22px;
+        margin-bottom: 30px;
+        border-radius: 999px;
+        background: rgba(10, 132, 255, 0.16);
+        border: 1px solid rgba(90, 200, 250, 0.32);
+        color: #7fd4ff;
+        font-size: 24px;
+        letter-spacing: 0.04em;
+      }
+
+      h1 {
+        position: relative;
+        font-size: 96px;
+        line-height: 1.08;
+        letter-spacing: -0.045em;
+        font-weight: 800;
+      }
+
+      h1 .g {
+        background: linear-gradient(100deg, #64d2ff 6%, #34c759 52%, #bf5af2 96%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      .lede {
+        position: relative;
+        margin-top: 28px;
+        font-size: 30px;
+        line-height: 1.55;
+        color: var(--ink-dim);
+        letter-spacing: 0.005em;
+      }
+
+      .bullets {
+        position: relative;
+        list-style: none;
+        margin-top: 32px;
+        display: grid;
+        gap: 14px;
+      }
+
+      .bullets li {
+        display: flex;
+        gap: 18px;
+        align-items: flex-start;
+        font-size: 28px;
+        line-height: 1.45;
+        color: rgba(245, 245, 247, 0.9);
+      }
+
+      .bullets svg {
+        flex: none;
+        margin-top: 8px;
+        width: 26px;
+        height: 26px;
+        color: #34c759;
+      }
+
+      .shot {
+        position: relative;
+        flex: none;
+        margin-top: 40px;
+        border-radius: 26px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: var(--card);
+        box-shadow: 0 40px 130px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(0, 0, 0, 0.3);
+      }
+
+      .shot img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .foot {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 44px;
+        font-size: 23px;
+        color: var(--ink-faint);
+        letter-spacing: 0.02em;
+      }
+
+      .foot b {
+        color: rgba(245, 245, 247, 0.9);
+        font-weight: 600;
+      }
+
+      .chips {
+        display: flex;
+        gap: 12px;
+      }
+
+      .chips span {
+        padding: 10px 20px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-size: 21px;
+        color: rgba(245, 245, 247, 0.82);
+      }
+
+      /* 工具矩阵 */
+      .matrix {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-top: 36px;
+      }
+
+      .matrix div {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 22px 20px;
+        border-radius: 20px;
+        background: rgba(255, 255, 255, 0.055);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 25px;
+        color: rgba(245, 245, 247, 0.92);
+      }
+
+      .matrix i {
+        flex: none;
+        width: 40px;
+        height: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 12px;
+        background: rgba(10, 132, 255, 0.2);
+        color: #7fd4ff;
+        font-size: 20px;
+        font-style: normal;
+        font-weight: 700;
+      }
+
+      /* 大号号召卡 */
+      .cta {
+        position: relative;
+        margin-top: 40px;
+        padding: 44px 52px;
+        border-radius: 34px;
+        background: linear-gradient(140deg, rgba(10, 132, 255, 0.22), rgba(52, 199, 89, 0.12) 60%, rgba(191, 90, 242, 0.18));
+        border: 1px solid rgba(255, 255, 255, 0.16);
+      }
+
+      .cta h2 {
+        font-size: 62px;
+        line-height: 1.14;
+        letter-spacing: -0.03em;
+      }
+
+      .cta p {
+        margin-top: 22px;
+        font-size: 29px;
+        line-height: 1.55;
+        color: var(--ink-dim);
+      }
+
+      .cta .row {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-top: 34px;
+        font-size: 27px;
+        color: rgba(245, 245, 247, 0.92);
+      }
+
+      .cta .row span {
+        padding: 14px 26px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        font-family: 'SF Mono', Consolas, monospace;
+        font-size: 24px;
+        letter-spacing: 0.02em;
+      }
+
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        margin-top: auto;
+      }
+
+      .grid2 .shot {
+        margin-top: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 1 封面 -->
+    <section class="poster" id="p1" data-page="01 / 05">
+      <div class="top">
+        <div class="brand">
+          <img src="../assets/icon.png" alt="" />
+          <div>
+            <b>UrbanSafe</b>
+            <small>房屋市政工程安全管理</small>
+          </div>
+        </div>
+        <span class="pill">免费 · 开源</span>
+      </div>
+
+      <h1 style="font-size: 110px">一处填写，<br /><span class="g">文书自动齐</span></h1>
+      <p class="lede">
+        检查记录、隐患台账、违约处罚、有限空间、操作规程、资料清单——<br />
+        12 个工具共用一套数据，离线运行，不需要账号。
+      </p>
+
+      <div class="shot" style="margin: 44px -20px 0">
+        <img src="../website/assets/shots/overview.png" alt="总览" />
+      </div>
+
+      <div class="foot">
+        <div class="chips">
+          <span>免安装</span><span>数据全本地</span><span>Windows</span>
+        </div>
+        <span>GitHub 搜 <b>UrbanSafe</b></span>
+      </div>
+    </section>
+
+    <!-- 2 三件套 -->
+    <section class="poster" id="p2" data-page="02 / 05">
+      <div class="top">
+        <div class="brand">
+          <img src="../assets/icon.png" alt="" />
+          <div>
+            <b>UrbanSafe</b>
+            <small>房屋市政工程安全管理</small>
+          </div>
+        </div>
+        <span class="pill">检查记录</span>
+      </div>
+
+      <span class="eyebrow">安全员每天都要做的事</span>
+      <h1>填一次，<br /><span class="g">三份文书一起出</span></h1>
+      <p class="lede">隐患、签字人、整改期限只填一遍，三份文书同时生成 Word 与 PDF。</p>
+
+      <ul class="bullets">
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+          安全检查记录表 · 隐患整改通知书 · 整改回复单
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+          编号按日期自动生成，复制上一条接着填
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+          电子签名直接贴到签字位，版式不用再调
+        </li>
+      </ul>
+
+      <div class="shot">
+        <img src="../website/assets/shots/inspect.png" alt="检查记录" />
+      </div>
+
+      <div class="foot">
+        <span>版式固定，可直接归档</span>
+        <span>GitHub 搜 <b>UrbanSafe</b></span>
+      </div>
+    </section>
+
+    <!-- 3 隐患台账 -->
+    <section class="poster" id="p3" data-page="03 / 05">
+      <div class="top">
+        <div class="brand">
+          <img src="../assets/icon.png" alt="" />
+          <div>
+            <b>UrbanSafe</b>
+            <small>房屋市政工程安全管理</small>
+          </div>
+        </div>
+        <span class="pill">隐患台账</span>
+      </div>
+
+      <span class="eyebrow">迎检翻得最多的那张表</span>
+      <h1>隐患闭环，<br /><span class="g">一张表说清</span></h1>
+      <p class="lede">检查记录与安全日志的隐患合并成一张台账，不重复计数。</p>
+
+      <ul class="bullets">
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+          总数 / 未整改 / 逾期 / 复核完成率，实时统计
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+          行内改状态，标已复核自动补当天日期
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+          导出 CSV 仍是 11 列，长数字不会变成 5.13E+17
+        </li>
+      </ul>
+
+      <div class="shot">
+        <img src="../website/assets/shots/hazard.png" alt="隐患台账" />
+      </div>
+
+      <div class="foot">
+        <span>筛选：单位 · 部位 · 状态 · 日期 · 处罚</span>
+        <span>GitHub 搜 <b>UrbanSafe</b></span>
+      </div>
+    </section>
+
+    <!-- 4 工具矩阵 -->
+    <section class="poster" id="p4" data-page="04 / 05">
+      <div class="top">
+        <div class="brand">
+          <img src="../assets/icon.png" alt="" />
+          <div>
+            <b>UrbanSafe</b>
+            <small>房屋市政工程安全管理</small>
+          </div>
+        </div>
+        <span class="pill">12 个工具</span>
+      </div>
+
+      <span class="eyebrow">一套数据，处处带出</span>
+      <h1>现场要用的表，<br /><span class="g">这里都有</span></h1>
+
+      <div class="matrix">
+        <div><i>总</i>总览</div>
+        <div><i>知</i>知识合集</div>
+        <div><i>检</i>检查记录</div>
+        <div><i>日</i>安全日志</div>
+        <div><i>罚</i>违约处罚</div>
+        <div><i>患</i>隐患台账</div>
+        <div><i>限</i>有限空间</div>
+        <div><i>规</i>操作规程</div>
+        <div><i>档</i>资料清单</div>
+        <div><i>险</i>风险辨识</div>
+        <div><i>基</i>基础数据</div>
+        <div><i>备</i>数据备份</div>
+      </div>
+
+      <p class="lede" style="margin-top: 30px">
+        工程、单位、班组、人员、部位树维护一次，处处自动带出。
+      </p>
+
+      <div class="shot"><img src="../website/assets/shots/limited.png" alt="有限空间" /></div>
+
+      <div class="foot" style="margin-top: 28px">
+        <span>有限空间 · 操作规程 · 资料清单 · 风险辨识</span>
+        <span>GitHub 搜 <b>UrbanSafe</b></span>
+      </div>
+    </section>
+
+    <!-- 5 收尾 -->
+    <section class="poster" id="p5" data-page="05 / 05">
+      <div class="top">
+        <div class="brand">
+          <img src="../assets/icon.png" alt="" />
+          <div>
+            <b>UrbanSafe</b>
+            <small>房屋市政工程安全管理</small>
+          </div>
+        </div>
+        <span class="pill">AGPL-3.0</span>
+      </div>
+
+      <h1>数据不上云，<br /><span class="g">拷走就能用</span></h1>
+      <p class="lede">
+        台账就是一个本地文件，不联网、不上传、不要账号。<br />
+        每日自动备份落在「文档」里，程序删了备份还在。
+      </p>
+
+      <ul class="bullets">
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+          换电脑：整个文件夹拷走，打开就是原来的账
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+          更新：站内检查更新，带进度条，一键覆盖重启
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5" /></svg>
+          开源免费：AGPL-3.0，内部用、改了用都不收费
+        </li>
+      </ul>
+
+      <div class="shot" style="height: 322px">
+        <img src="../website/assets/shots/backup.png" alt="数据备份" style="margin-top: -320px" />
+      </div>
+
+      <div class="cta">
+        <h2 style="font-size: 50px">GitHub 搜 UrbanSafe</h2>
+        <div class="row">
+          <span>officialscholar.github.io/UrbanSafe</span>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span>Windows 10 / 11 · 约 4.7 MB · 免安装</span>
+        <span>本工具为辅助，责任仍由使用单位承担</span>
+      </div>
+    </section>
+
+    <script>
+      (function () {
+        var n = parseInt((location.search.match(/[?&]p=(\d+)/) || [])[1] || '1', 10);
+        var el = document.getElementById('p' + (isNaN(n) ? 1 : n));
+        if (el) el.classList.add('on');
+      })();
+    </script>
+  </body>
+</html>
